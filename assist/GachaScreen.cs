@@ -4,8 +4,7 @@ using System.Linq;
 using System.Collections.Generic;
 
 static class GachaScreen {
-    // Only accept a single NPC with the lavender collar, indigo uniform
-    // and white shoulder stripes together. A generic blue object is not enough.
+    // Head and uniform colors shared by both camera angles.
     static bool Collar(byte[] p,int i){
         int b=p[i],g=p[i+1],r=p[i+2];
         return b>=172 && b-r>=25 && b-g>=42 && r>=g+5 && g>=105;
@@ -13,6 +12,38 @@ static class GachaScreen {
     static bool Uniform(byte[] p,int i){
         int b=p[i],g=p[i+1],r=p[i+2];
         return b>=29 && b>r+15 && b>g+13 && g<110 && r<98;
+    }
+    // In profile, the far shoulder disappears behind the head. Require the
+    // dark hair above the lavender face, a long navy sleeve and its light cuff.
+    static Point? Profile(byte[] pixels,int w,int h,int mid,int top,int chin,int size,int count){
+        if(size<18||size>110||chin-top<size/2||chin-top>size*17/10||
+           count<size*size*0.35||top<size||chin+size*2>=h)return null;
+        int hair=0;
+        for(int y=top-size;y<top;y++)for(int x=mid-size/2;x<mid+size/2;x++){
+            int i=(y*w+x)*4,b=pixels[i],g=pixels[i+1],r=pixels[i+2];
+            if(b>32&&b<159&&r<125&&g<125&&Math.Abs(r-g)<30&&b>=r-5&&b-r<=69)hair++;
+        }
+        if(hair<size*size*0.21)return null;
+        int navy=0,cuffRows=0,sumX=0,epaulet=0;
+        for(int y=chin+1;y<Math.Min(h,chin+size*4);y++){
+            int band=0;
+            for(int x=mid-size;x<=mid+size;x++){
+                int i=(y*w+x)*4;
+                if(y<=chin+size*2&&Uniform(pixels,i)&&pixels[i]<155){
+                    navy++;sumX+=x;
+                }
+                if(y<=chin+size*2/3&&Math.Abs(x-mid)<=size/2&&
+                   pixels[i]>175&&pixels[i+1]>190&&pixels[i+2]>190)epaulet++;
+                if(y>chin+size*3/2&&Collar(pixels,i))band++;
+            }
+            if(band>=size/2)cuffRows++;
+        }
+        // The player's shoulder can occlude the lower sleeve. Aim at
+        // the visible face when the white epaulet is directly below it.
+        if(epaulet>=size*size*0.045&&navy>=size*size*0.26)
+            return new Point(mid,chin-Math.Max(3,(chin-top)/3));
+        if(navy<size*size*0.95||cuffRows<Math.Max(2,size/12))return null;
+        return new Point(sumX/navy,chin+size*2/3);
     }
     public static Point? Npc(Bitmap crop){
         int w=crop.Width,h=crop.Height;
@@ -34,9 +65,16 @@ static class GachaScreen {
                 }
             }
             int size=r-l+1,mid=(l+r)/2;
-            if(size<16||size>180||d-t<size/5||d-t>size||count<size*2)continue;
+            if(size<16||size>180||d-t<size/5||d-t>size*17/10||count<size*2)continue;
             int extent=size*17/10;
             if(mid-extent<0||mid+extent>=w||d+size/2>=h)continue;
+            var profile=Profile(pixels,w,h,mid,t,d,size,count);
+            if(profile.HasValue){
+                if(found.HasValue)return null;
+                found=profile;
+                continue;
+            }
+            if(d-t>size)continue;
             int coat=0,stripes=0;
             for(int y=d+size/10;y<=d+size/2;y++)
             for(int x=mid-size/2;x<mid+size/2;x++)if(Uniform(pixels,(y*w+x)*4))coat++;
@@ -76,6 +114,28 @@ static class GachaScreen {
     }
 
     static bool Paper(Color c){return c.R>=204&&c.G>=175&&c.R-c.B>=38&&c.G>c.B;}
+    // Hovering darkens the fill and the custom pointer covers the label.
+    // Match the two long beveled edges at the known top-right button inset.
+    static bool Rim(Bitmap b,int x,int y){
+        int g=b.GetPixel(x,y).G;
+        return g>=140&&g>=b.GetPixel(x,y-1).G+44&&g>=b.GetPixel(x,y+1).G+44;
+    }
+    static Point? HighlightedMenu(Bitmap b){
+        if(b.Width!=110||b.Height!=50)return null;
+        for(int y=20;y<=29;y++)for(int x=39;x<=57;x++){
+            int pairs=0;
+            for(int dx=-20;dx<=20;dx+=4)
+                if(Rim(b,x+dx,y-10)&&Rim(b,x+dx,y+11))pairs++;
+            if(pairs<5)continue;
+            int sides=0;
+            for(int dy=-6;dy<=6;dy+=3){
+                int l=b.GetPixel(x-25,y+dy).G,r=b.GetPixel(x+26,y+dy).G;
+                if(l>=140&&r>=140&&l>b.GetPixel(x-24,y+dy).G+44&&r>b.GetPixel(x+25,y+dy).G+44)sides++;
+            }
+            if(sides==5||(sides>=4&&pairs>=8))return new Point(x,y);
+        }
+        return null;
+    }
     public static Point? Menu(Bitmap b){
         for(int y=11;y<b.Height-10;y++)for(int x=26;x<b.Width-26;x++){
             if(!Paper(b.GetPixel(x-20,y))||!Paper(b.GetPixel(x+20,y))||
@@ -85,7 +145,7 @@ static class GachaScreen {
             for(int j=y-4;j<y+6;j++)for(int i=x-14;i<x+14;i++)if(b.GetPixel(i,j).R<110)dark++;
             if(dark>=20&&dark<=125)return new Point(x,y);
         }
-        return null;
+        return HighlightedMenu(b);
     }
     // Xenyari's ordinary offer is below the character, above the health bar.
     public static Rectangle OfferBox(Rectangle game){
@@ -146,6 +206,15 @@ static class GachaScreen {
             bool refused=false;
             try{Cutoff(110000,invalid);}catch(Exception){refused=true;}
             if(!refused)throw new Exception("Invalid return margin accepted");
+        }
+        using(var b=new Bitmap(110,50)){
+            using(var g=Graphics.FromImage(b)){
+                g.Clear(Color.DarkSlateGray);
+                g.DrawRectangle(Pens.Tan,19,14,51,21);
+                if(Menu(b)!=new Point(44,24))throw new Exception("Hovered Menu missed");
+                g.Clear(Color.SlateGray);
+                if(Menu(b).HasValue)throw new Exception("Plain gray area mistaken for Menu");
+            }
         }
         using(var b=new Bitmap(320,240)){
             if(Shield(b)||Npc(b)!=null||Menu(b)!=null)throw new Exception("Blank Gacha screen");

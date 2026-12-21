@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.9
+
+- Gacha deselects the chair after sitting. Menu recognition checks the button frame when the pointer changes its color.
+
+- Gacha recognizes Xenyari from either side, including when the player obscures one shoulder. It rechecks the target over several frames before a single click.
+- Added Test NPC click from the Play screen. It equips the chair, tries the NPC once and attempts Menu without making a purchase.
+- Separate status messages identify a missing NPC, an obscured Menu button or a moved pointer.
+
 ## 0.5.8
 
 - Gacha equips the Day Farm chair after Play, waits for each manual creature choice and resumes on the verified 250 silver offer.

@@ -195,20 +195,51 @@ partial class Automation {
         RequireShield();
         Click("center");
         Guard(450);
+        RequireShield();
+        Phase("Unequipping chair");
+        Tap(Slot(r.key),55);
+        Guard(420);
+    }
+    static bool SameNpc(Point a,Point b){
+        return Math.Abs(a.X-b.X)<=8&&Math.Abs(a.Y-b.Y)<=8;
     }
     void Meet(){
-        Phase("Checking Xenyari");
-        RequireShield();
-        var p=LocateNpc();
-        if(!p.HasValue||!Worker.Owns(p.Value)||!LocateMenu().HasValue)
-            throw new EndVisit("Check NPC angle and Menu visibility");
-        Aim(p.Value);Guard(140);
-        var check=LocateNpc();
-        if(!check.HasValue||Math.Abs(check.Value.X-p.Value.X)>8||Math.Abs(check.Value.Y-p.Value.Y)>8||
-            Cursor.Position!=p.Value||Remaining<MinimumForRoll)throw new EndVisit("NPC moved or too little time");
-        RequireShield();
-        Tap(1,75);
-        Guard(450);
+        Phase("Locating Xenyari");
+        long until=spawn.ElapsedMilliseconds+3600;
+        Point? last=null;
+        string failure="Xenyari not visible · show the head and uniform";
+        while(spawn.ElapsedMilliseconds<until){
+            Guard(120);
+            if(Remaining<MinimumForRoll)throw new EndVisit("Not enough time for interaction",true);
+            if(misses!=0)continue;
+            var p=LocateNpc();
+            if(!p.HasValue){last=null;continue;}
+            if(!Worker.Owns(p.Value))throw new EndVisit("Another window covers Xenyari");
+            if(!last.HasValue||!SameNpc(last.Value,p.Value)){
+                last=p;
+                failure="Xenyari moved · keep the camera still";
+                continue;
+            }
+            if(!LocateMenu().HasValue){
+                failure="Xenyari found · Menu button not visible";
+                continue;
+            }
+            Aim(p.Value);Guard(140);
+            var check=LocateNpc();
+            if(Cursor.Position!=p.Value)throw new EndVisit("Pointer moved before NPC click · unlock the cursor");
+            if(!check.HasValue||!SameNpc(p.Value,check.Value)){
+                failure="Lost Xenyari on hover · adjust camera";
+                last=null;continue;
+            }
+            RequireShield();
+            if(Remaining<MinimumForRoll)throw new EndVisit("Not enough time for interaction",true);
+            if(Cursor.Position!=p.Value||!Worker.Owns(p.Value))throw new EndVisit("NPC click interrupted");
+            Tap(1,95);
+            Phase("Clicked Xenyari");
+            Guard(450);
+            return;
+        }
+        throw new EndVisit(failure);
     }
     // The only dialogue read before payment is the ordinary shop panel.
     // No mouse movement is performed while waiting for the player's choice.
@@ -281,6 +312,12 @@ partial class Automation {
         }
         if(good<2)throw new EndVisit("Shield not confirmed");
         Sit();
+        if(m.cmd=="testNpc"){
+            Meet();
+            Phase("Test click sent · returning to Menu without paying");
+            Guard(6500);
+            throw new EndVisit("NPC click sent · check for dialogue · no payment");
+        }
         var current=Inventory();
         if(target.Length>=3&&current.Contains(target))throw new EndVisit("Already have "+r.desired);
         if(baseline!=null&&!baseline.SequenceEqual(current))throw new EndVisit("Inventory changed between visits");
@@ -333,7 +370,7 @@ partial class Automation {
         if(r.chairWait<0||r.chairWait>60000||deadline<r.chairWait+21000||r.menuWait<0||r.menuWait>3600000)
             throw new Exception("Check Day Farm timing · leave 21 seconds after chair delay");
         Slot(r.key);
-        plan=new RollSession(r.count,r.approvedSilver,target);
+        plan=m.cmd=="testNpc"?new RollSession(1,0,""):new RollSession(r.count,r.approvedSilver,target);
         for(;;){
             spawn=null;misses=0;nextShield=0;lastSeconds=-1;
             int paidBefore=plan.Paid;

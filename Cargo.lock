@@ -3361,7 +3361,7 @@ dependencies = [
 
 [[package]]
 name = "ram-tauri"
-version = "0.5.8"
+version = "0.5.9"
 dependencies = [
  "png",
  "ram-core",

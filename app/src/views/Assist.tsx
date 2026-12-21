@@ -481,7 +481,7 @@ export function Assist({
     );
     send(
       cmd,
-      cmd === "start" || cmd === "testPlay" || cmd === "inspectNpc" || cmd === "testBag" || cmd === "pick"
+      cmd === "start" || cmd === "testPlay" || cmd === "inspectNpc" || cmd === "testBag" || cmd === "testNpc" || cmd === "pick"
         ? {
             mode,
             recipe: mode === "gacha" ? {
@@ -1038,13 +1038,17 @@ export function Assist({
                             <strong>Day Farm · Chair key {o.dayRun.key}</strong>
                             <span>{o.slots.find(s=>keys[s.slot]===o.dayRun.key)?.name || "Check the chair slot"}</span>
                           </div>
-                          <p>Sit after the HUD loads · {o.dayRun.chairWait} ms chair delay · {o.dayRun.farmWait/1000}s timer · {o.dayRun.menuWait/1000}s between visits</p>
+                          <p>Sit and deselect the chair · {o.dayRun.chairWait} ms chair delay · {o.dayRun.farmWait/1000}s timer · {o.dayRun.menuWait/1000}s between visits</p>
                           <p>Start on Play facing Xenyari. Choose each creature yourself. Leave the pointer unlocked while ram.cc checks payment and opens inventory with the backtick key.</p>
                         </div>
                         <div className="row assist-wrap">
                           <Btn disabled={!pid || locked} onClick={()=>action("inspectNpc")}><ScanLine/> Check NPC &amp; shield</Btn>
                           <Btn disabled={!pid || locked} onClick={()=>action("testBag")}><ScanLine/> Read open inventory</Btn>
                           <span className="hint">Both checks are read-only.</span>
+                        </div>
+                        <div className="row assist-wrap">
+                          <Btn disabled={!pid || locked} onClick={()=>action("testNpc")}><MousePointer2/> Test NPC click</Btn>
+                          <span className="hint">From Play, sit, deselect the chair and click Xenyari once, then try Menu after 7s. No purchase.</span>
                         </div>
                         <p className="hint">Keep scrolls visible. A missing shield, unclear result or target match ends the run. Menu can be delayed or blocked. Esc or changing focus stops all input, including Menu.</p>
                       </>

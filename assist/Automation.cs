@@ -361,7 +361,7 @@ partial class Automation {
             }
             Wait(145);
         }
-        throw new Exception(reason+" · Menu not confirmed. Return manually now.");
+        throw new Exception(reason+(tries==0?" · Menu not located":" · Menu unconfirmed after "+tries+" clicks")+" · return manually now.");
     }
     void Round(){
         switch(m.mode){
@@ -409,7 +409,7 @@ partial class Automation {
                 }
                 window=Worker.Rect();Check();
             }
-            if(gacha&&(m.cmd=="start"||m.cmd=="inspectNpc"||m.cmd=="testBag"))end=Gacha();
+            if(gacha&&(m.cmd=="start"||m.cmd=="inspectNpc"||m.cmd=="testBag"||m.cmd=="testNpc"))end=Gacha();
             else if(m.cmd=="testPlay"&&m.mode=="day"){PlayDay();end="Play verified · game HUD loaded · no chair input sent";}
             else if(m.cmd=="pick"){Learn();end="Point saved";}
             else {

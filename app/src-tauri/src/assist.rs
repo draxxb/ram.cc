@@ -165,7 +165,7 @@ pub fn assist_command(
     // reactivating a client after the user intentionally switches away.
     let day = message["mode"] == "day" && message["options"]["day"] == true;
     let gacha = message["mode"] == "gacha" && message["options"]["gacha"] == true;
-    if (day || gacha) && matches!(message["cmd"].as_str(), Some("start" | "testPlay" | "pick" | "inspectNpc" | "testBag")) {
+    if (day || gacha) && matches!(message["cmd"].as_str(), Some("start" | "testPlay" | "pick" | "inspectNpc" | "testBag" | "testNpc")) {
         use ram_core::platform::WindowApi;
         if ram_win::window::foreground_pid() != Some(key.pid) {
             // Windows may deny foreground activation. The helper waits for
