@@ -119,10 +119,10 @@ export function Rogue() {
           </select>
         </div>
         <p>
-          <b>On launch, rejoin or Play</b> · Bring each Rogue Lineage window to the front with
+          <b>On launch, rejoin, Menu or Play</b> · Bring each Rogue Lineage window to the front with
           the lives and day counter visible at the bottom center and the silver
           coin at the bottom left. Two matching readings confirm each value.{" "}
-          {settings?.rogue_once ? "After Play, scanning waits three seconds and retries until all enabled values are confirmed." : ""}
+          Click Menu with the HUD visible to save before leaving. After Play, ram.cc waits three seconds and retries until the enabled counters appear. A zero balance needs six extra seconds to settle.
         </p>
         <p>
           <b>On exit</b> · With the counter visible, click the Roblox <b>×</b> or press <b>Alt+F4</b>. A matching pair is saved when the client exits. If the window disappears too quickly, the previous reading stays. Clients → Save &amp; close is also available.

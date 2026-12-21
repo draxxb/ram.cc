@@ -1,8 +1,18 @@
 # Changelog
 
-RAM follows [Keep a Changelog](https://keepachangelog.com/) and semantic
-versions. The section for the running version is what "What's new" shows
-after an update; the release body on GitHub is generated from it.
+## ram.cc · 2026-12-21
+
+- Switched from RAM Glass to a lowercase white and green wordmark across the sidebar, window and Windows icons. Kept the existing data folder.
+- Added Menu saves, Play retries and a settling period for a zero silver balance. Disabled counters keep their original timestamps.
+- Reduced repeated account searches, group counts and per-client log list allocations.
+
+## RAM Glass · 2026-12-21
+
+- Added translucent themes and a compact account table with recent games, place names and IDs. Moved settings transfer into Settings.
+- Added per-account script profiles, cleanup on client exit and support for an optional external PlayerRollback utility.
+- Added opt-in Rogue Lineage tracking for lives, days and silver, per-account toggles, and closing via X or Alt+F4.
+
+## Upstream history from percosz/RAM
 
 ## 0.4.2 (2026-11-21)
 

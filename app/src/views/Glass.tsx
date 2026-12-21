@@ -310,7 +310,7 @@ export function Player() {
         <History />
         <h2>Choose a player build</h2>
         <p>
-          RAM launches through Windows. A build selected in PlayerRollback
+          ram.cc launches through Windows. A build selected in PlayerRollback
           applies to every account using those links.
         </p>
         <Btn
@@ -522,7 +522,7 @@ export function Transfer() {
               "fps",
               "Enable graphics limits for alts",
               data.fps ? Math.max(5, Math.min(360, data.fps)) + " FPS" : null,
-              "Old cap " + data.fps + " FPS. RAM supports 5–360 FPS.",
+              "Old cap " + data.fps + " FPS. ram.cc supports 5–360 FPS.",
             )}
             <p className="hint">
               Only checked items change. {data.skipped} other general

@@ -23,11 +23,11 @@ The heart beside the search bar sets default row visibility. Right-click and cho
 
 Turn on Read the in-game counter under Rogue Lineage. Tracking starts off. Launch the account, then keep its game window in front with the bottom-center counter and the bottom-left silver coin visible. The reader requires matching frames and checks the coin before reading the amount. Unreadable silver retains its previous value and time. Hover over the coin for that timestamp. Bring each client to the front to refresh it. Launch & exit is the default schedule. Every new join, including a teleport or a rejoin in the same Roblox process, starts a fresh scan. Ordinary launch scans stop after confirmation or 12 attempts.
 
-For Menu → Play, leave the tracked game in front. The manager uses the pointer position near Menu or Play and checks for the Play and Controls labels in a small lower-left region. It also checks when you switch back to the game. After the start screen disappears, it waits three seconds, then retries while loading, up to 16 seconds apart. This continues until each enabled value has two matching readings, the game closes, or tracking is disabled. The account keeps its previous reading in the meantime. The new reading is labeled Play. A different UI scale or an obscured start screen can prevent detection. A confirmed zero replaces the previous balance. Use Scan again to retry. Select an optional interval for mid-session checks.
+Keep the game in front. Clicking Menu saves matching HUD readings before the start screen appears. If the HUD vanishes first, ram.cc can use numbers confirmed over the Menu button up to three seconds earlier. Hovering alone does not save. Clicking Play or detecting the start screen disappear starts a new scan even if the same client stays open. The reader waits three seconds and retries up to 16 seconds apart until all enabled fields are confirmed or the session ends. A zero balance must stay visible for at least six seconds during launch or Play. Use Scan again if the HUD is obscured or your UI scale changes. An optional interval enables mid-session checks.
 
 Keep ram.cc running. With the linked Rogue Lineage window in front and its HUD visible, close Roblox normally using its title-bar X or Alt+F4. The manager checks the counter twice at close and saves matching values once the client exits. The reading shows its source. A "Window × (preview)" reading uses a pair from just before the click, up to six seconds old. A canceled close does not immediately save anything. A forced exit, crash, obscured HUD, very quick click or late exit can leave the previous reading in place.
 
-For this feature, a Windows shortcut observer checks for Alt+F4 only while the tracked window is in front. It passes input through and records no keystrokes. A lightweight pointer check helps detect the X. Launch & exit avoids continuous screen capture. Reads still use some CPU and temporary memory.
+For this feature, a Windows shortcut observer checks for Alt+F4 only while the tracked window is in front. It passes input through and records no keystrokes. A pointer check helps detect the X. A mouse observer watches for presses in the Menu and Play areas only while the linked game is in front. It stores no coordinates and does not click anything. Launch & exit avoids continuous screen capture. Reads still use some CPU and temporary memory.
 
 Clients → Save & close remains available if you want to check that a reading succeeded before closing the game. The client briefly comes to the front. If the HUD is unreadable, the window stays open unless you choose to close without a new reading.
 
@@ -39,9 +39,13 @@ On AHK scripts, select an account and switch on Stop all macros when this accoun
 
 Select an account and use Add AHK. Choose a trusted local script and matching v1 or v2 interpreter. Review profiles at launch, or turn review off to run enabled matches automatically. The launch bar also offers one-time overrides. A place filter applies only to a known launch Place ID.
 
-RAM waits for the linked client and optionally for a game join. Missing matches time out after three minutes. Timing follows the two-second watcher cycle. Stop a waiting or running profile from Session activity. Closing ram.cc stops managed interpreters.
+ram.cc waits for the linked client and optionally for a game join. Missing matches time out after three minutes. Timing follows the two-second watcher cycle. Stop a waiting or running profile from Session activity. Closing ram.cc stops managed interpreters.
 
 Scripts run with your Windows privileges. Inspect each file and its includes. Re-save after script or interpreter changes. Arguments are stored in plain text. Each script receives RAM_ACCOUNT_ID, RAM_CLIENT_PID and RAM_PLACE_ID. Follow uses place 0. Global hotkeys affect other windows unless your script scopes them to the matching PID. The examples show an F8 tooltip only in the linked client.
+
+## Update history
+
+See the [change log](CHANGELOG.md) and [commit history](https://github.com/draxxb/ram.cc/commits/main/). Each published change is recorded in Git. The app never publishes local edits or personal files.
 
 ## Source build
 

@@ -227,7 +227,7 @@ export function SettingsView({ onNeedUnlock, onShowTour }: { onNeedUnlock: () =>
       <section className="card wide">
         <div className="card-h">Running clients — windows, sound, CPU, memory, network</div>
         <div className="card-b">
-          <div className="hint">Applied to alt clients while they run, never to Main or Full quality accounts, and only to clients RAM can tie to an account. Everything is off until you turn it on.</div>
+          <div className="hint">Applied to alt clients while they run, never to Main or Full quality accounts, and only to clients ram.cc can tie to an account. Everything is off until you turn it on.</div>
           <div>
             <PerfRow label="Minimize on launch" hint="Each alt client minimizes once it has joined a game, without stealing your focus.">
               <Switch checked={lim.minimize_on_launch} onChange={(c) => saveLimits({ minimize_on_launch: c })} />
@@ -262,7 +262,7 @@ export function SettingsView({ onNeedUnlock, onShowTour }: { onNeedUnlock: () =>
         <div className="card-h">Security — cookie vault</div>
         <div className="card-b">
           <div className="hint">
-            {!v.configured ? "Not set up. Stored cookies let RAM launch, check and open the browser as each account without signing in again." :
+            {!v.configured ? "Not set up. Stored cookies let ram.cc launch, check and open the browser as each account without signing in again." :
               v.mode === "dpapi" ? `Windows account (DPAPI), ${v.unlocked ? "unlocked" : "locked"} · ${v.cookies} cookie${v.cookies === 1 ? "" : "s"}.` :
               `Master password (Argon2id + AES‑256‑GCM), ${v.unlocked ? "unlocked" : "locked"} · ${v.cookies} cookie${v.cookies === 1 ? "" : "s"}.`}
           </div>
@@ -311,7 +311,7 @@ export function SettingsView({ onNeedUnlock, onShowTour }: { onNeedUnlock: () =>
         <div className="card-b">
           <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
             <Btn onClick={onShowTour}><GraduationCap />Repeat the tutorial</Btn>
-            <span className="hint">A one-minute tour of what RAM can do and where to find it. It changes nothing.</span>
+            <span className="hint">A one-minute tour of what ram.cc can do and where to find it. It changes nothing.</span>
           </div>
         </div>
       </section>

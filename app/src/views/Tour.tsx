@@ -26,9 +26,9 @@ interface Step {
 const STEPS: Step[] = [
   {
     icon: <Sparkles />,
-    title: "Welcome to RAM",
+    title: "Welcome to ram.cc",
     body: <>
-      <p>RAM keeps your Roblox accounts in one place and launches several of them at the same time.</p>
+      <p>ram.cc keeps your Roblox accounts in one place and launches several of them at the same time.</p>
       <p>This tour takes about a minute and points at where everything is. Skip it whenever you like: it is always at the bottom of Settings.</p>
     </>,
   },
@@ -37,7 +37,7 @@ const STEPS: Step[] = [
     title: "Add your accounts",
     body: <ul>
       <li><b>Add</b>: sign in with Roblox in your own browser, paste a cookie, or paste a whole list. <code>username:password</code> lines are signed in for you, one at a time.</li>
-      <li><b>Import</b>: coming from Roblox Account Manager? RAM finds your <code>AccountData.json</code> or its backup, and unlocks it if it has a password.</li>
+      <li><b>Import</b>: coming from Roblox Account Manager? ram.cc finds your <code>AccountData.json</code> or its backup, and unlocks it if it has a password.</li>
     </ul>,
   },
   {
@@ -57,7 +57,7 @@ const STEPS: Step[] = [
     view: "accounts", target: ["launch"], icon: <Play />,
     title: "Join a game",
     body: <>
-      <p>Type a <b>Place ID</b> (RAM shows the game's name), tick the accounts and press <b>Join Server</b>. They start one after another.</p>
+      <p>Type a <b>Place ID</b> (ram.cc shows the game's name), tick the accounts and press <b>Join Server</b>. They start one after another.</p>
       <p><b>Follow</b> joins the server a user is playing in.</p>
     </>,
   },
@@ -97,7 +97,7 @@ const STEPS: Step[] = [
     title: "You're set",
     body: <>
       <p>Add an account to get started.</p>
-      <p>New versions are announced when RAM starts, and this tutorial is at the bottom of <b>Settings</b> whenever you want it again.</p>
+      <p>This tutorial is at the bottom of <b>Settings</b> whenever you want it again.</p>
     </>,
   },
 ];
