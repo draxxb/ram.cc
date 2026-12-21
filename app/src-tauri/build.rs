@@ -20,7 +20,17 @@ fn main() {
             win.display()
         ));
     }
-    for file in ["Scanner", "Tabs", "Worker", "Automation", "Sound", "Alerts", "Meter"] {
+    for file in [
+        "Scanner",
+        "Tabs",
+        "Worker",
+        "Automation",
+        "Sound",
+        "Alerts",
+        "Meter",
+        "ManaLayout",
+        "Cooldown",
+    ] {
         csc.arg(
             std::env::current_dir()
                 .unwrap()

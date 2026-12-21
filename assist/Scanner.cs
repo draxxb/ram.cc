@@ -11,12 +11,12 @@ using Windows.Graphics.Imaging;
 
 static class Scanner {
     static string Text(Bitmap input) {
-        using(var big=new Bitmap(input.Width*6,input.Height*6,PixelFormat.Format32bppArgb)){
+        using(var big=new Bitmap(input.Width*6+48,input.Height*6+48,PixelFormat.Format32bppArgb)){
             using(var g=Graphics.FromImage(big)){
                 g.Clear(Color.White);
                 g.InterpolationMode=InterpolationMode.HighQualityBicubic;
                 g.PixelOffsetMode=PixelOffsetMode.HighQuality;
-                g.DrawImage(input,new Rectangle(0,0,big.Width,big.Height));
+                g.DrawImage(input,new Rectangle(24,24,big.Width-48,big.Height-48));
             }
             var bits=big.LockBits(new Rectangle(0,0,big.Width,big.Height),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
             byte[] pixels=new byte[big.Width*big.Height*4];
@@ -84,7 +84,7 @@ static class Scanner {
             int k=ordered.Length==12?list.Count:Key(b,tab);
             if(k<0||k>11||list.Any(z=>z.slot==k))continue;
             double scale=tab.Width/16.0;
-            int w=(int)Math.Round(54*scale),h=(int)Math.Round(51*scale);
+            int w=(int)Math.Round(55*scale),h=(int)Math.Round(51*scale);
             var bounds=new Rectangle(tab.X+tab.Width/2-w/2,tab.Bottom+1,w,h);
             if(bounds.X<0||bounds.Right>b.Width||bounds.Bottom>b.Height)continue;
             string text;

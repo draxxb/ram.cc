@@ -2,6 +2,7 @@
 
 ## ram.cc · 2026-12-21
 
+- Added translucent key-tab cooldowns with progress lines and paired M1/M2 values. Fixed Snowglobe Chair recognition and existing unedited labels. Added duplicate scale detection and separated overlapping spell ranges.
 - Separated mana sampling from UI timers, rejected dark red cast guides, and added measured sample and draw timings to the Mana page.
 - Fixed empty mana reading as 2%, moved the live percentage above the bar, reused capture buffers and shortened the sampling interval. Added checks for wrapped move names, missing bars and low mana.
 - Added per-account Rogue Lineage tools with button-driven hotbar OCR, editable cooldowns, mana readings, spell ranges and four opt-in automation workflows. Added a local sequence simulator and sound test.

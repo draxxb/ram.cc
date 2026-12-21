@@ -43,6 +43,7 @@ const off = {
   day: false,
   marks: false,
   ticks: false,
+  forceScale: false,
   percent: false,
   cooldowns: false,
 };
@@ -328,7 +329,10 @@ export function Assist({
               const name = recognize(s.text);
               const old = prev.slots.find(
                 (x) =>
-                  x.slot === s.slot && (x.name === name || x.text === s.text),
+                  x.slot === s.slot &&
+                  (x.name === name ||
+                    x.text === s.text ||
+                    (x.edited && !!s.text && recognize(x.text) === name)),
               );
               return { ...(old ?? moves[name]), ...s, name: old?.name ?? name };
             }),
@@ -639,7 +643,7 @@ export function Assist({
                   toggle(
                     "cooldowns",
                     "Show cooldowns in game",
-                    "Estimates from your key presses and clicks. Set durations below.",
+                    "Glass timers sit above move names. Set durations below.",
                   )}
                 <div className="assist-cards">
                   {keys.map((k, i) => {
@@ -674,8 +678,11 @@ export function Assist({
                 <section className="pane assist-pane">
                   <div className="row">
                     <h2>Key {keys[m.slot]}</h2>
-                    <span className="muted">
-                      Read as “{m.text || "unknown"}”
+                    <span
+                      className="muted"
+                      title={"Original scan · " + (m.text || "unknown")}
+                    >
+                      {m.name || "Unnamed move"}
                     </span>
                   </div>
                   <div className="assist-fields">
@@ -736,7 +743,25 @@ export function Assist({
               {o.mana ? (
                 <>
                   <div className="assist-grid">
-                    {toggle("ticks", "10% scale")}
+                    <Field label="10% scale">
+                      <select
+                        aria-label="10% scale"
+                        className="select"
+                        value={
+                          !o.ticks ? "off" : o.forceScale ? "always" : "auto"
+                        }
+                        onChange={(e) =>
+                          patch({
+                            ticks: e.target.value !== "off",
+                            forceScale: e.target.value === "always",
+                          })
+                        }
+                      >
+                        <option value="off">Off · use my own</option>
+                        <option value="auto">Auto · avoid duplicates</option>
+                        <option value="always">Always show ram.cc</option>
+                      </select>
+                    </Field>
                     {toggle("percent", "Live percentage")}
                     {toggle(
                       "marks",

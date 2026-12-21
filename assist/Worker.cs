@@ -19,6 +19,7 @@ class Move:Scanner.Slot {
     public int lo=0,hi=0,lo2=0,hi2=0;
 }
 class Options {
+    public bool forceScale=false;
     public bool hot=false,mana=false,percent=false,marks=false,ticks=false,cooldowns=false;
     public bool snap=false,brew=false,sell=false,day=false;
     public Move[] slots=new Move[0];
@@ -77,9 +78,20 @@ static class Worker {
             return b;
         }catch{b.Dispose();throw;}
     }
-    public static Bitmap Region(Rectangle r){
+    [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr dc,int x,int y,int w,int h,IntPtr src,int sx,int sy,uint op);
+    public static Bitmap Region(Rectangle r,bool layered=false){
         var b=new Bitmap(r.Width,r.Height,PixelFormat.Format32bppRgb);
-        try{using(var g=Graphics.FromImage(b))g.CopyFromScreen(r.Location,Point.Empty,r.Size);return b;}
+        try{
+            using(var g=Graphics.FromImage(b)){
+                if(!layered)g.CopyFromScreen(r.Location,Point.Empty,r.Size);
+                else using(var desktop=Graphics.FromHwnd(IntPtr.Zero)){
+                    IntPtr dest=g.GetHdc(),source=desktop.GetHdc();
+                    try{if(!BitBlt(dest,0,0,r.Width,r.Height,source,r.X,r.Y,0x40CC0020))throw new Exception("Scale unavailable");}
+                    finally{desktop.ReleaseHdc(source);g.ReleaseHdc(dest);}
+                }
+            }
+            return b;
+        }
         catch{b.Dispose();throw;}
     }
     // One reusable narrow capture per sampling thread. Never capture the desktop at full size.
@@ -149,8 +161,10 @@ static class Worker {
         }catch(Exception e){Status(e.Message);}finally{shutdown=true;Automation.Cancel();}
     }
     [STAThread] static int Main(string[] args){
+        if(args.Length==3 && args[0]=="--layout"){ManaLayout.Fixture(args[1],args[2]);return 0;}
+        if(args.Length==2 && args[0]=="--cards"){Cooldown.Preview(args[1]);return 0;}
         if(args.Length==2 && args[0]=="--fixture"){Scanner.Fixture(args[1]);return 0;}
-        if(args.Length==1 && args[0]=="--test"){Automation.Test();Sound.Test();Scanner.Test();return 0;}
+        if(args.Length==1 && args[0]=="--test"){Automation.Test();Sound.Test();Scanner.Test();ManaLayout.Test();return 0;}
         if(args.Length!=3)return 2;
         SetProcessDpiAwarenessContext(new IntPtr(-4));
         process=Process.GetProcessById(int.Parse(args[0]));Game=new IntPtr(long.Parse(args[2]));
@@ -197,7 +211,10 @@ class Hud:IDisposable{
     readonly Font font=new Font("Segoe UI",9,FontStyle.Bold);
     readonly Stopwatch watch=Stopwatch.StartNew();
     readonly bool[] last=new bool[256];
-    readonly double[] until=new double[24];
+    readonly double[] until=new double[24],duration=new double[24];
+    readonly bool[] alternate=new bool[24];
+    readonly Cooldown timerCard=new Cooldown();
+    double paintAfter;
     int selected=-1;
     Meter meter;
     bool present;
@@ -216,6 +233,7 @@ class Hud:IDisposable{
         badge.Update();
     }
     Options drawn;
+    bool showTicks;
     int lastSelection=-2;
     Rectangle previousRect;
     readonly StringFormat centered=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center};
@@ -228,9 +246,6 @@ class Hud:IDisposable{
         drawn=null;
     }
     public void Hide(){HideMana();if(cards.Visible)cards.Hide();selected=-1;}
-    static void Label(Graphics g,string s,Font f,int x,int y){
-        g.DrawString(s,f,Brushes.Black,x+1,y+1);g.DrawString(s,f,Brushes.White,x,y);
-    }
     public void Update(Options o,Rectangle r){
         if(r.IsEmpty){Hide();return;}
         double now=watch.Elapsed.TotalSeconds;
@@ -247,22 +262,28 @@ class Hud:IDisposable{
                     var m=moves.FirstOrDefault(s=>s.slot==selected);
                     if(m!=null&&o.hot&&o.cooldowns){
                         int i=selected+(alt&&m.split?12:0);
-                        if(until[i]<=now)until[i]=now+(alt?m.alt:m.cd);
+                        if(until[i]<=now){
+                            duration[i]=alt?m.alt:m.cd;alternate[i]=alt;
+                            until[i]=now+duration[i];paintAfter=0;
+                        }
                     }
                 }
             }
         }
         if(valid&&o.hot&&o.cooldowns&&moves.Length>0&&until.Any(v=>v>now)){
-            int y0=moves.Min(m=>m.y),end=moves.Max(m=>m.y+m.h);
-            cards.Draw(new Rectangle(r.X,r.Y+y0,r.Width,end-y0),g=>{
-                foreach(var s in moves)for(int i=0;i<2;i++){
-                    double left=until[s.slot+i*12]-now;
-                    if(left<=0)continue;
-                    int y=s.y-y0+i*21;
-                    g.FillRectangle(i==0?Brushes.MidnightBlue:Brushes.DarkSlateGray,s.x,y,s.w,20);
-                    Label(g,left.ToString("0.0"),font,s.x+5,y+1);
-                }
-            },o.opacity);
+            if(now>=paintAfter||!cards.Visible){
+                paintAfter=now+0.032;
+                int y0=Math.Max(0,moves.Min(m=>m.y)-Cooldown.Height+2);
+                int end=moves.Max(m=>m.y)+2;
+                int x0=Math.Max(0,moves.Min(m=>m.x)-9),right=Math.Min(r.Width,moves.Max(m=>m.x+m.w)+10);
+                cards.Draw(new Rectangle(r.X+x0,r.Y+y0,right-x0,end-y0),g=>{
+                    foreach(var s in moves){
+                        int i=s.slot;
+                        timerCard.Draw(g,s.x-x0+s.w/2,s.y-y0-Cooldown.Height+2,s.w,Scanner.Keys[i],
+                            until[i]-now,duration[i],until[i+12]-now,duration[i+12],alternate[i]);
+                    }
+                },o.opacity);
+            }
         }else if(cards.Visible)cards.Hide();
         var mbar=o.bar;
         if(!valid||!o.mana||mbar==null||mbar.w<4||mbar.w>250||mbar.h<50||mbar.h>r.Height||mbar.x<0||mbar.x>r.Width-mbar.w||mbar.y<0||mbar.y>r.Height-mbar.h){HideMana();return;}
@@ -277,28 +298,15 @@ class Hud:IDisposable{
             if(badge.Visible)badge.Hide();
         }
         if(!layout&&lastSelection==selected)return;
+        if(layout){
+            if(bar.Visible)bar.Hide();
+            showTicks=o.ticks&&(o.forceScale||!ManaLayout.Existing(r,mbar));
+        }
         drawn=o;lastSelection=selected;previousRect=r;
-        if(!o.ticks&&(!o.marks||selected<0)){if(bar.Visible)bar.Hide();return;}
-        bar.Draw(new Rectangle(r.X+mbar.x+mbar.w+3,r.Y+mbar.y-16,128,h+40),g=>{
-            int inset=Math.Max(1,(int)Math.Round(h*0.017)),span=h-inset*2;
-            if(o.ticks)for(int i=0;i<=10;i++){
-                int y=span*i/10+16+inset;
-                g.FillRectangle(background,3,y-9,43,18);
-                g.DrawLine(Pens.Aquamarine,0,y,5,y);
-                g.DrawString((100-i*10)+"%",font,Brushes.White,new RectangleF(5,y-9,41,18),centered);
-            }
-            var spell=moves.FirstOrDefault(s=>s.slot==selected);
-            if(o.marks&&spell!=null){
-                for(int i=0;i<2;i++){
-                    int lo=i==0?spell.lo:spell.lo2,hi=i==0?spell.hi:spell.hi2;
-                    if(hi<=lo||lo<0||hi>100)continue;
-                    int y=16+inset+span*(100-hi)/100;
-                    g.FillRectangle(i==0?Brushes.Aquamarine:Brushes.Orange,1+i*5,y,5,Math.Max(2,span*(hi-lo)/100));
-                    Label(g,(i==0?"M1 ":"M2 ")+lo+"–"+hi,font,48,y-5+i*12);
-                }
-            }
-
-        },o.opacity);
+        var spell=o.marks?moves.FirstOrDefault(s=>s.slot==selected):null;
+        if(!showTicks&&spell==null){if(bar.Visible)bar.Hide();return;}
+        bar.Draw(new Rectangle(r.X+mbar.x+mbar.w+3,r.Y+mbar.y-ManaLayout.Margin,ManaLayout.Width,h+2*ManaLayout.Margin),
+            g=>ManaLayout.Paint(g,h,showTicks,spell,font,centered,background),o.opacity);
     }
-    public void Dispose(){if(meter!=null)meter.Dispose();bar.Dispose();cards.Dispose();badge.Dispose();font.Dispose();background.Dispose();centered.Dispose();Worker.ReleaseStrip();}
+    public void Dispose(){if(meter!=null)meter.Dispose();timerCard.Dispose();bar.Dispose();cards.Dispose();badge.Dispose();font.Dispose();background.Dispose();centered.Dispose();Worker.ReleaseStrip();}
 }

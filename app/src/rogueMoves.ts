@@ -395,6 +395,7 @@ export const moves: Record<string, Defaults> = {
     split: false,
   },
   "Shoulder Throw": {},
+  "Snowglobe Chair": {},
   Skewer: {
     cd: 12,
     alt: 0,

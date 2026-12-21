@@ -13,6 +13,9 @@ expected[7] = "Gelidus";
 assert.deepEqual(labels.map(recognize), expected);
 assert.equal(moves[recognize("Shadowru")].cd, 8.7);
 assert.equal(recognize("Shadowrus h"), "Shadowrush");
+for (const raw of ["3nowglob Chair", "Snowglob Chair", "Snowglobe Chair", "3nowglobe chair", "Snowglob e Chair"]) {
+  assert.equal(recognize(raw), "Snowglobe Chair");
+}
 assert.equal(recognize("Custom move"), "Custom move");
 assert.equal(recognize(""), "");
 for (const name of Object.keys(moves)) assert.equal(recognize(name), name);
