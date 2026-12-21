@@ -1,4 +1,4 @@
-//! Read only a small visible HUD or start-menu rectangle of the linked foreground
+//! The foreground path reads a small visible HUD or menu area of the linked
 //! window. DirectX can leave the window DC blank, so use its screen coordinates.
 //! No capture is saved, transmitted, or used to bring a window forward.
 use ram_core::platform::ProcKey;
@@ -156,6 +156,85 @@ fn region<T>(
         let _ = DeleteDC(mem);
         ReleaseDC(None, src);
         pixels
+    }
+}
+
+/// A window-specific snapshot for an opted-in client covered by another
+/// window. PrintWindow needs a client-sized surface. Only the bottom
+/// strip is inspected and the bitmap is released before the next client.
+/// Never read desktop coordinates for a background process.
+pub fn covered<T>(
+    key: ProcKey,
+    inspect: impl FnOnce(usize, &[u8], &[u8]) -> T,
+) -> Option<(bool, T)> {
+    use windows::Win32::{
+        Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS},
+        UI::WindowsAndMessaging::IsHungAppWindow,
+    };
+    let _guard = crate::util::open_verified(key, PROCESS_QUERY_LIMITED_INFORMATION).ok()?;
+    let wnd = HWND(crate::client_ctl::main_window(key.pid)? as _);
+    unsafe {
+        if IsIconic(wnd).as_bool() || IsHungAppWindow(wnd).as_bool() {
+            return None;
+        }
+        let mut client = RECT::default();
+        GetClientRect(wnd, &mut client).ok()?;
+        let (w, h) = (client.right, client.bottom);
+        if !(360..=8192).contains(&w) || h < 290 || w.saturating_mul(h) > 16_777_216 {
+            return None;
+        }
+        let width = w as usize;
+        let mem = CreateCompatibleDC(None);
+        if mem.0.is_null() {
+            return None;
+        }
+        let mut info = BITMAPINFO::default();
+        info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+        info.bmiHeader.biWidth = w;
+        info.bmiHeader.biHeight = -h;
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        info.bmiHeader.biCompression = BI_RGB.0;
+        let mut ptr = std::ptr::null_mut();
+        let mut out = None;
+        if let Ok(bitmap) = CreateDIBSection(Some(mem), &info, DIB_RGB_COLORS, &mut ptr, None, 0) {
+            let prev = SelectObject(mem, HGDIOBJ(bitmap.0));
+            let mut pid = 0;
+            GetWindowThreadProcessId(wnd, Some(&mut pid));
+            // PW_CLIENTONLY | PW_RENDERFULLCONTENT. A blank result or a
+            // window from another process must never supply a reading.
+            if pid == key.pid
+                && !prev.0.is_null()
+                && !ptr.is_null()
+                && PrintWindow(wnd, mem, PRINT_WINDOW_FLAGS(3)).as_bool()
+                && GdiFlush().as_bool()
+            {
+                let pixels = std::slice::from_raw_parts(
+                    (ptr as *const u8).add((h as usize - 290) * width * 4),
+                    width * 290 * 4,
+                );
+                let crop = |x: usize, y: usize, cw: usize, ch: usize| {
+                    let mut buf = Vec::with_capacity(cw * ch * 4);
+                    for j in y..y + ch {
+                        let start = 4 * (j * width + x);
+                        buf.extend_from_slice(&pixels[start..start + cw * 4]);
+                    }
+                    buf
+                };
+                let play = has_play_menu(200, &crop(0, 0, 200, 204));
+                let cw = (width / 3).clamp(360, 640);
+                let ch = (h as usize / 6).clamp(120, 224);
+                let bar = crop((width - cw) / 2, 290 - ch, cw, ch);
+                let coin = crop(0, 290 - 72, 224, 72);
+                if play || bar.chunks_exact(4).step_by(29).any(|v| v[1] > 30) {
+                    out = Some((play, inspect(cw, &bar, &coin)));
+                }
+            }
+            let _ = SelectObject(mem, prev);
+            let _ = DeleteObject(HGDIOBJ(bitmap.0));
+        }
+        let _ = DeleteDC(mem);
+        out
     }
 }
 

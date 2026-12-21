@@ -231,6 +231,8 @@ pub struct Budget {
     phase: PlayPhase,
     probe_until: i64,
     collected: Sample,
+    tracker: Tracker,
+    next_background: i64,
     preview: Option<(i64, Sample)>,
     zero_since: Option<i64>,
     attempts: u8,
@@ -611,36 +613,72 @@ fn set_start_screen(s: &mut AppState, key: ProcKey, id: u64, t: i64) {
 }
 
 pub fn tick(app: &AppHandle) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static WORKING: AtomicBool = AtomicBool::new(false);
     let shared = app.state::<Shared>();
     let t = now();
-    let (key, id, place, interval, flags, joins, phase, probe, scan) = {
-        let Ok(mut s) = shared.lock() else { return };
-        if !s.store.settings.rogue_enabled {
+    let foreground = ram_win::client_ctl::foreground_pid();
+    let keys = {
+        let Ok(s) = shared.lock() else { return };
+        if s.read_only || !s.store.settings.rogue_enabled {
             return;
         }
-        let pid = ram_win::client_ctl::foreground_pid();
-        let found = s.diag.watched.iter().find_map(|(key, w)| {
-            if !w.hud.ready(t) || Some(key.pid) != pid {
-                return None;
-            }
-            let (id, place) = target(&s, *key)?;
-            Some((*key, id, place))
-        });
-        let Some((key, id, place)) = found else {
-            if s.hud.last.is_none() && s.hud.active.is_none() {
-                s.hud
-                    .reset("Waiting for a linked Rogue Lineage window in front");
-            }
+        s.diag
+            .watched
+            .iter()
+            .filter_map(|(key, w)| {
+                (w.hud.ready(t)
+                    && (Some(key.pid) == foreground || t >= w.hud.next_background)
+                    && target(&s, *key).is_some())
+                .then_some(*key)
+            })
+            .collect::<Vec<_>>()
+    };
+    if let Some(&key) = keys.iter().find(|k| Some(k.pid) == foreground) {
+        tick_window(app, key, false);
+    }
+    // Never block the client watcher on an unresponsive covered window.
+    // One short-lived worker handles all background clients serially.
+    if keys.iter().any(|k| Some(k.pid) != foreground) && !WORKING.swap(true, Ordering::AcqRel) {
+        let handle = app.clone();
+        if std::thread::Builder::new()
+            .name("Background HUD".into())
+            .spawn(move || {
+                struct Guard;
+                impl Drop for Guard {
+                    fn drop(&mut self) {
+                        WORKING.store(false, Ordering::Release);
+                    }
+                }
+                let _guard = Guard;
+                for key in keys {
+                    if Some(key.pid) != foreground {
+                        tick_window(&handle, key, true);
+                    }
+                }
+            })
+            .is_err()
+        {
+            WORKING.store(false, Ordering::Release);
+        }
+    }
+}
+fn tick_window(app: &AppHandle, key: ProcKey, background: bool) {
+    let shared = app.state::<Shared>();
+    let t = now();
+    let (id, place, interval, flags, joins, phase, probe, scan) = {
+        let Ok(s) = shared.lock() else { return };
+        if s.read_only {
+            return;
+        }
+        let Some((id, place)) = target(&s, key) else {
             return;
         };
-        if s.hud
-            .last
-            .is_some_and(|(k, i, p, _)| (k, i, p) != (key, id, place))
-        {
-            s.hud.reset("Waiting for the counter")
-        }
         let budget = &s.diag.watched[&key].hud;
-        let scan = !budget.stopped && t >= budget.next && s.hud.due <= t;
+        if !budget.ready(t) {
+            return;
+        }
+        let scan = !budget.stopped && t >= budget.next && budget.tracker.due <= t;
         let probe = budget.phase != PlayPhase::Normal
             || budget.probe_until >= t
             || budget.attempts > 0
@@ -649,7 +687,6 @@ pub fn tick(app: &AppHandle) {
             return;
         }
         (
-            key,
             id,
             place,
             s.store.settings.rogue_interval,
@@ -660,8 +697,38 @@ pub fn tick(app: &AppHandle) {
             scan,
         )
     };
+    let covered = if background {
+        let frame = ram_win::hud::covered(key, |w, b, c| {
+            let mut v = Sample::default();
+            if scan && (flags.lives || flags.days) {
+                if let Some((l, d)) = read_enabled(w, b, flags) {
+                    v.lives = flags.lives.then_some(l);
+                    v.days = flags.days.then_some(d);
+                }
+            }
+            if scan && flags.silver {
+                v.silver = crate::silver::read(224, c);
+            }
+            v.any()
+        });
+        if frame.is_none() {
+            if let Ok(mut s) = shared.lock() {
+                if let Some(w) = s.diag.watched.get_mut(&key) {
+                    w.hud.next_background = t + 12;
+                }
+            }
+            return;
+        }
+        frame
+    } else {
+        None
+    };
     if probe {
-        let screen = ram_win::hud::play_screen(key);
+        let screen = if let Some((play, _)) = covered {
+            Some(play)
+        } else {
+            ram_win::hud::play_screen(key)
+        };
         if screen == Some(true) || phase == PlayPhase::StartScreen {
             let Ok(mut s) = shared.lock() else { return };
             if target(&s, key) != Some((id, place)) || s.diag.watched[&key].facts.joins != joins {
@@ -669,6 +736,9 @@ pub fn tick(app: &AppHandle) {
             }
             if screen == Some(true) {
                 set_start_screen(&mut s, key, id, t);
+                if background {
+                    s.diag.watched.get_mut(&key).unwrap().hud.next_background = t + 10;
+                }
             } else if screen == Some(false)
                 && s.diag.watched[&key].hud.phase == PlayPhase::StartScreen
             {
@@ -682,7 +752,11 @@ pub fn tick(app: &AppHandle) {
     if !scan {
         return;
     }
-    let value = capture(key, flags);
+    let value = if let Some((_, v)) = covered {
+        v
+    } else {
+        capture(key, flags)
+    };
     let Ok(mut s) = shared.lock() else { return };
     if target(&s, key) != Some((id, place))
         || flags_for(&s, id) != flags
@@ -692,10 +766,11 @@ pub fn tick(app: &AppHandle) {
         return;
     }
     let once = s.store.settings.rogue_once;
-    let confirmed = s.hud.observe(key, id, place, value, t, interval);
+
     let Some(w) = s.diag.watched.get_mut(&key) else {
         return;
     };
+    let confirmed = w.hud.tracker.observe(key, id, place, value, t, interval);
     // A confirmed life/day pair must never cancel retries for missing silver.
     let play = phase == PlayPhase::Loading;
     let confirmed = if once || play {
@@ -710,28 +785,29 @@ pub fn tick(app: &AppHandle) {
     };
     w.hud.record(t, once, value.is_some(), ok, interval);
     let collected = w.hud.collected;
-    if play && !ok {
-        s.hud.due = 0;
-        s.hud.status = "Play · waiting for all enabled counters".into();
-        s.hud.active = Some(id);
-        return;
+    if !ok && (once || play) {
+        w.hud.tracker.due = 0;
     }
     if w.hud.stopped {
-        s.hud.status = if play && ok {
-            "Play · all enabled counters confirmed"
-        } else if ok {
-            "Saved · all enabled counters confirmed for this join"
-        } else if flags.silver && w.hud.collected.silver.is_none() {
-            "Silver not confirmed · keep the coin visible and choose Scan again"
-        } else {
-            "Paused after 12 attempts · choose Scan again"
-        }
-        .into();
-        s.hud.last = None;
-        s.hud.due = 0;
+        w.hud.tracker.last = None;
+        w.hud.tracker.due = 0;
     }
-    if !ok && once {
-        s.hud.due = 0;
+    let msg = if play && !ok {
+        "Play · waiting for all enabled counters"
+    } else if play {
+        "Play · all enabled counters confirmed"
+    } else if once && ok {
+        "Saved · all enabled counters confirmed for this join"
+    } else if w.hud.stopped {
+        "Incomplete HUD · choose Scan again"
+    } else {
+        &w.hud.tracker.status
+    };
+    let status = msg.to_owned();
+    s.hud.active = Some(id);
+    s.hud.status = status;
+    if play && !ok {
+        return;
     }
     if let Some(pair) = if play { collected.any() } else { confirmed } {
         if let Some(a) = s.store.account_mut(id) {
@@ -785,6 +861,9 @@ pub fn clear_rogue(state: State<'_, Shared>, id: u64) -> Result<(), String> {
         .filter(|w| w.account == Some(id))
     {
         w.hud.final_candidate = None;
+        w.hud.tracker = Tracker::default();
+        w.hud.preview = None;
+        w.hud.collected = Sample::default();
     }
     s.hud.reset("Waiting for the counter");
     Ok(())
@@ -1069,6 +1148,35 @@ mod tests {
         assert!(!eligible(&f, Some(42), true));
         f.place_id = None;
         assert!(!eligible(&f, Some(42), true));
+    }
+    #[test]
+    fn simultaneous_windows_confirm_independently() {
+        let mut a = Budget::default();
+        let mut b = Budget::default();
+        let k = ProcKey {
+            pid: 1,
+            start_time: 5,
+        };
+        let j = ProcKey {
+            pid: 2,
+            start_time: 6,
+        };
+        let x = Some(Sample {
+            lives: Some(2),
+            days: Some(12),
+            silver: Some(6110),
+        });
+        let y = Some(Sample {
+            lives: Some(3),
+            days: Some(19),
+            silver: Some(0),
+        });
+        assert_eq!(a.tracker.observe(k, 1, 3016661674, x, 0, 6), None);
+        assert_eq!(b.tracker.observe(j, 2, 3016661674, y, 0, 6), None);
+        assert_eq!(a.tracker.observe(k, 1, 3016661674, x, 2, 6), x);
+        a.enter_start(3);
+        assert_eq!(b.tracker.observe(j, 2, 3016661674, y, 3, 6), y);
+        assert_eq!(a.tracker.observe(k, 1, 3016661674, x, 4, 6), None);
     }
     #[test]
     fn readings_cannot_cross_accounts() {
@@ -1366,6 +1474,16 @@ mod close_tests {
             pid: std::env::var("GLASS_TEST_PID").unwrap().parse().unwrap(),
             start_time: std::env::var("GLASS_TEST_FT").unwrap().parse().unwrap(),
         };
+        if std::env::var_os("GLASS_TEST_COVERED").is_some() {
+            let result =
+                ram_win::hud::covered(key, |w, b, c| (read(w, b), crate::silver::read(224, c)));
+            eprintln!("window-specific frame {result:?}");
+            assert!(matches!(
+                result,
+                Some((true, _)) | Some((false, (Some(_), Some(_))))
+            ));
+            return;
+        }
         let v = ram_win::hud::sample(key, |width, bytes| {
             let f = Frame {
                 w: width,
@@ -1383,10 +1501,11 @@ mod close_tests {
             eprintln!("region {} x {} ivory pixels {}", width, f.h, paper);
             read(width, bytes)
         });
-        eprintln!(
-            "reading: {v:?}, silver pair {:?}",
-            quick_pair(key, HudReads::default())
-        );
+        let pair = quick_pair(key, HudReads::default());
+        eprintln!("reading: {v:?}, silver pair {pair:?}");
+        if let Ok(amount) = std::env::var("GLASS_EXPECT_SILVER") {
+            assert_eq!(pair.and_then(|v| v.silver), Some(amount.parse().unwrap()));
+        }
 
         assert!(v.is_some());
     }

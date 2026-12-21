@@ -4,6 +4,8 @@
 
 - Switched from RAM Glass to a lowercase white and green wordmark across the sidebar, window and Windows icons. Kept the existing data folder.
 - Added Menu saves, Play retries and a settling period for a zero silver balance. Disabled counters keep their original timestamps.
+- Separated HUD confirmation by client and added background window checks and Scan all accounts.
+- Fixed narrow digits after the thousands separator and marked older silver readings in the account list.
 - Reduced repeated account searches, group counts and per-client log list allocations.
 
 ## RAM Glass · 2026-12-21

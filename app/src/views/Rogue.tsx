@@ -10,6 +10,7 @@ export function Counters({ a }: { a: Account }) {
   const v = a.rogue;
   const fields = a.hud_reads;
   if(!fields.lives && !fields.days && !fields.silver) return <span className="muted reads-off">HUD off</span>;
+  const olderSilver = !!v?.silver_at && v.silver_at < v.at;
   return (
     <span
       className="counters"
@@ -21,8 +22,8 @@ export function Counters({ a }: { a: Account }) {
       {fields.days&&<span title={v?.days!=null?"Days · "+date(v.days_at??v.at):"No day reading"}>
         <Sun /> Day {v?.days!=null ? String(v.days).padStart(3, "0") : "–––"}
       </span>}
-      {fields.silver&&<span className="silver" title={v?.silver_at ? "Silver · " + date(v.silver_at) : "No confirmed silver reading"}>
-        <Coins/> {v?.silver?.toLocaleString() ?? "–"}<span className="currency"> silver</span>
+      {fields.silver&&<span className="silver" title={v?.silver_at ? (olderSilver ? "Previous silver reading · " : "Silver · ") + date(v.silver_at) : "No confirmed silver reading"}>
+        <Coins/> {v?.silver?.toLocaleString() ?? "–"}<span className="currency"> silver</span>{olderSilver && <small aria-label="Earlier silver reading"> ↺</small>}
       </span>}
     </span>
   );
@@ -119,9 +120,7 @@ export function Rogue() {
           </select>
         </div>
         <p>
-          <b>On launch, rejoin, Menu or Play</b> · Bring each Rogue Lineage window to the front with
-          the lives and day counter visible at the bottom center and the silver
-          coin at the bottom left. Two matching readings confirm each value.{" "}
+          <b>On launch, rejoin, Menu or Play</b> · Each linked Rogue Lineage client is checked independently. Windows can overlap. Leave them unminimized with the HUD enabled. Two matching readings confirm each value.{" "}
           Click Menu with the HUD visible to save before leaving. After Play, ram.cc waits three seconds and retries until the enabled counters appear. A zero balance needs six extra seconds to settle.
         </p>
         <p>
@@ -144,18 +143,18 @@ export function Rogue() {
             onClick={async () => {
               try {
                 await invoke("rescan");
-                set(["Ready · switch to Rogue Lineage", null]);
+                set(["Checking all linked Rogue Lineage clients", null]);
               } catch (e) {
                 toast(String(e), "bad");
               }
             }}
           >
-            Scan again
+            Scan all accounts
           </Btn>
         </div>
         <p className="hint">
           Right-click an account and choose HUD readings to switch lives, days or silver on and off.
-          Only enabled counters are read in the foreground Rogue Lineage window.
+          Covered clients use a temporary window capture. Minimized or protected windows can’t always be read.
           Images stay in memory. If the silver amount is hidden, the last confirmed
           amount stays visible. Hover over the coin to see when it was read.
         </p>
