@@ -78,6 +78,69 @@ pub fn update_account(state: State<'_, Shared>, patch: AccountPatch) -> Result<A
     dto::account_view(&s, patch.id).ok_or_else(|| "account not found".into())
 }
 
+// Only preferences that are safe to share. Identity, secrets and scripts are
+// deliberately absent from the patch.
+#[derive(Default, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SharedPreferences {
+    lives: Option<bool>,
+    days: Option<bool>,
+    silver: Option<bool>,
+    counter_display: Option<ram_core::model::CounterDisplay>,
+    stop_macros_on_exit: Option<bool>,
+    full_quality: Option<bool>,
+}
+
+fn edit_preferences(accounts: &mut [Account], ids: &[AccountId], patch: &SharedPreferences) -> Result<Vec<AccountId>, String> {
+    let chosen: std::collections::HashSet<_> = ids.iter().copied().collect();
+    if chosen.is_empty() || accounts.iter().filter(|a| chosen.contains(&a.id)).count() != chosen.len() {
+        return Err("The account list changed. Review your selection and try again.".into());
+    }
+    let mut reset = Vec::new();
+    for a in accounts.iter_mut().filter(|a| chosen.contains(&a.id)) {
+        let before = a.hud_reads;
+        if let Some(v) = patch.lives { a.hud_reads.lives = v; }
+        if let Some(v) = patch.days { a.hud_reads.days = v; }
+        if let Some(v) = patch.silver { a.hud_reads.silver = v; }
+        if let Some(v) = &patch.counter_display { a.counter_display = v.clone(); }
+        if let Some(v) = patch.stop_macros_on_exit { a.stop_macros_on_exit = v; }
+        if let Some(v) = patch.full_quality { a.full_quality = v; }
+        if before != a.hud_reads { reset.push(a.id); }
+    }
+    Ok(reset)
+}
+
+#[tauri::command]
+pub fn apply_preferences(state: State<'_, Shared>, ids: Vec<AccountId>, patch: SharedPreferences) -> Result<(), String> {
+    let mut s = lock(&state)?;
+    if s.read_only { return Err("This profile is read-only.".into()); }
+    let mut next = s.store.clone();
+    let reset = edit_preferences(&mut next.accounts, &ids, &patch)?;
+    next.links = s.clients.links().to_vec();
+    s.store_file.save(&next).map_err(|e| format!("Unable to save preferences: {e}"))?;
+    s.store = next;
+    for id in reset { crate::rogue::reset_account(&mut s, id); }
+    Ok(())
+}
+
+#[test]
+fn shared_settings_only_touch_selected_accounts_and_fields() {
+    let mut accounts: Vec<Account> = (1..=3).map(|id| Account { id, ..Default::default() }).collect();
+    let before = accounts.clone();
+    let silver = !accounts[0].hud_reads.silver;
+    let patch = SharedPreferences { silver: Some(silver), stop_macros_on_exit: Some(true), ..Default::default() };
+    assert!(edit_preferences(&mut accounts, &[1, 4], &patch).is_err());
+    assert_eq!(accounts, before);
+    assert_eq!(edit_preferences(&mut accounts, &[3, 1, 1], &patch).unwrap(), vec![1, 3]);
+    let mut expected = before;
+    for i in [0, 2] {
+        expected[i].hud_reads.silver = silver;
+        expected[i].stop_macros_on_exit = true;
+    }
+    assert_eq!(accounts, expected);
+    assert!(edit_preferences(&mut accounts, &[1], &patch).unwrap().is_empty());
+}
+
 #[tauri::command]
 pub fn remove_accounts(state: State<'_, Shared>, ids: Vec<AccountId>) -> Result<(), String> {
     let mut s = lock(&state)?;

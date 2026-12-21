@@ -14,6 +14,16 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::util::{map_err, open_verified, other, top_level_windows, Handle};
 
+pub fn profile_error() {
+    use windows::core::w;
+    use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+    unsafe {
+        let _ = MessageBoxW(None,
+            w!("Could not open the ram.cc profile. Extract the complete ZIP to a writable folder. If you used this copy before, keep its .ramcc-profile file."),
+            w!("ram.cc"), MB_ICONERROR | MB_OK);
+    }
+}
+
 /// Read the normal frame, even while Windows is showing a maximized or
 /// minimized window. Reading only on close avoids resize-time disk writes.
 pub fn manager_frame(handle: isize) -> Option<(u32, u32, bool)> {

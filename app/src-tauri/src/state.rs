@@ -44,15 +44,10 @@ pub fn now() -> i64 {
 }
 
 impl AppState {
-    /// Loads the store and vault from the data folder (`RAM_DATA_DIR` or
-    /// `%LOCALAPPDATA%\RAM`), unlocking a DPAPI vault and taking the
-    /// multi-instance hold when enabled.
-    pub fn init() -> AppState {
+    pub fn init(profile: crate::profile::Profile) -> AppState {
         let started = std::time::Instant::now();
-        let data_dir = std::env::var_os("RAM_DATA_DIR")
-            .map(PathBuf::from)
-            .or_else(|| ram_win::paths::local_app_data().map(|p| p.join("RAM Glass")))
-            .unwrap_or_else(|| PathBuf::from("."));
+        let isolated = profile.webview.is_some();
+        let data_dir = profile.data_dir;
         let _ = std::fs::create_dir_all(&data_dir);
         let log = Log::new(data_dir.join("RAM.log"));
         log.info(&format!("RAM {} starting", env!("CARGO_PKG_VERSION")));
@@ -68,16 +63,18 @@ impl AppState {
                     );
                     log.warn(&startup_note);
                 }
-                loaded.store
+                if isolated && matches!(loaded.origin, LoadOrigin::Fresh) {
+                    crate::profile::new_store()
+                } else { loaded.store }
             }
             Err(e) => {
                 read_only = matches!(e, StoreError::NewerVersion { .. });
                 startup_note = format!("{e}");
                 log.error(&format!("store load: {e}"));
-                Store::default()
+                if isolated { crate::profile::new_store() } else { Store::default() }
             }
         };
-        if !data_dir.join("store.json").exists() && !data_dir.join("store.json.bak").exists() && !read_only {
+        if !isolated && !data_dir.join("store.json").exists() && !data_dir.join("store.json.bak").exists() && !read_only {
             crate::transfer::seed_games(&mut store);
         }
         let vault_path = data_dir.join("vault.bin");

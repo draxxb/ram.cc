@@ -6,16 +6,32 @@ Based on /RAM v0.4.2](https://github.com/percosz/RAM/releases/tag/v0.4.2), commi
 
 ## Getting started
 
-Open ram.cc.exe. Resize the launcher and close it normally to save its size. Closing it maximized also preserves the size to return to when you restore the window. Keep WebView2Loader.dll and the PlayerRollback folder beside it. Use Settings → Check for updates to review signed ram.cc releases. No background checks run. Choose **Not now** to skip the download, or **Yes, update on exit** to download the new executable. Wait for verification, then close and reopen ram.cc. Only the running copy is updated. Keep the folder writable. The previous executable stays beside it with the .ramcc-previous extension. The update manifest is signed separately from Windows Authenticode.
+1. Download the **Windows x64 ZIP** from [the latest release](https://github.com/draxxb/ram.cc/releases/latest).
+2. Extract the entire ZIP to a new, writable folder. Keep **WebView2Loader.dll** and **ram.cc.fresh** beside the executable.
+3. Open **ram.cc.exe**. Choose **Add account** when ready. No build tools are required. If Windows needs the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), install it and open ram.cc again.
 
-Settings → Life colors controls account row tints. The default opacity is 12% for red at one life and about 5% for green at three lives. Two lives stay neutral. Turning off color leaves the HUD counters enabled.
+**Fresh profiles** start empty with optional tools off. Multi-instance mode, HUD tracking, life colors and performance tweaks are opt-in. No accounts, cookies, scripts, saved launch targets, custom cursors or skyboxes ship with the ZIP. The empty ram.cc.fresh marker selects an isolated profile even when another copy of ram.cc has already been used on this PC.
 
- Run one copy at a time. It uses %LOCALAPPDATA%\RAM Glass for local data.
+On first launch ram.cc creates a local identifier called `.ramcc-profile` beside the executable. Keep it with your installation. Your account data and vault live separately under `%LOCALAPPDATA%\ram.cc\Profiles`. Use Settings to open the active data folder. Share the original release ZIP and keep your data directory private.
 
-* Settings → Transfer previews preferences from RAMSettings.ini. The first run automatically loads the neighboring recent games and list limit. Account import is separate. Set up the vault before importing sign-ins.
+**Updating an existing copy** · Choose Settings → Check for updates. A manual update replaces only ram.cc.exe on exit. Older installations keep their original data directory. Use the new-user ZIP in a separate folder if you want a blank profile. Run one copy at a time.
+
+* Resize the launcher and close it normally to save its size. Closing it maximized also preserves the size to return to when you restore the window.
+* Settings → Life colors controls the optional row tints. When enabled, the default opacity is 12% for one life and about 5% for three lives. Two lives stay neutral.
+* Settings → Transfer previews preferences from RAMSettings.ini when requested. Account import is separate. Set up the vault before importing sign-ins.
 * The Recent games clock beside the place name shows names and Place IDs. Choose a row to fill the launch box and clear the previous Job ID. Name lookups use public Roblox game data.
 * Liquid Glass adds transparency controls to the sidebar. Select Clear glass to see through the window. Frosted glass and Windows Acrylic depend on Windows graphics settings.
 * Player mods → Player Rollback opens the separate unsigned tool. Its build selection applies to every account using those Windows links. See its Readme.txt for restoration steps.
+
+## Shared settings
+
+Open **Rogue Lineage → All accounts**. Choose All, Live or None, then check individual accounts. Search by name or group and use Include shown or Exclude shown to adjust the list. Choose changes across Counters, Overlays, Tools and Launch. Keep preserves each existing value. Review the count before applying. This is a one-time edit. Exclusions are remembered for the next edit, and new accounts start with their own defaults.
+
+HUD tracking must be enabled in Counters to collect readings. For live mana, turn on both Mana overlay and Live percentage, then find the bar for each window. The reader handles orange fill behind red guides. Recipes, moves, calibration and private fields remain separate. Tools still require manual start.
+
+## Live accounts
+
+In Rogue Lineage, live accounts appear at the top of the account picker. Click the **Live** count to show only connected accounts. Click again for the full list. Each account counts once, even if it has several windows. If the selected player disconnects, the list expands without switching tools to another player.
 
 ## Account groups
 

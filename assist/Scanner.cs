@@ -117,8 +117,8 @@ static class Scanner {
     static readonly int[][] EmptyColors={new[]{82,64,73},new[]{91,72,79},new[]{65,51,58},new[]{151,120,136},new[]{167,132,145},new[]{120,94,107}};
     static bool Empty(byte[] data,int offset){
         int r=data[offset+2],g=data[offset+1],b=data[offset];
-        // Dark crimson cast guides can tint the empty track. They are much dimmer than charged red mana.
-        if(r<156&&g<88&&b<92&&r>g+26&&r>b+20)return true;
+        // Dark crimson cast guides can tint the empty track. Amber fill has much less blue, even under the guide.
+        if(r<156&&g<88&&b>=32&&b>=g-16&&b<92&&r>g+26&&r>b+20)return true;
         foreach(var e in EmptyColors)if(Math.Abs(e[0]-r)+Math.Abs(e[1]-g)+Math.Abs(e[2]-b)<=29)return true;
         return false;
     }
@@ -160,6 +160,8 @@ static class Scanner {
         using(var g=Graphics.FromImage(b))
         using(var gold=new SolidBrush(Color.FromArgb(230,171,113)))
         using(var guide=new SolidBrush(Color.FromArgb(112,49,55)))
+        using(var amber=new SolidBrush(Color.FromArgb(132,77,26)))
+        using(var tinted=new SolidBrush(Color.FromArgb(138,54,18)))
         using(var charged=new SolidBrush(Color.FromArgb(226,45,45)))
         using(var empty=new SolidBrush(Color.FromArgb(82,64,73))){
             var bytes=new byte[b.Width*b.Height*4];
@@ -167,8 +169,8 @@ static class Scanner {
             if(Mana(b,bytes)!=-1)throw new Exception("Missing bar");
             g.FillRectangle(gold,1,0,1,330);g.FillRectangle(gold,32,0,1,330);
             var timer=System.Diagnostics.Stopwatch.StartNew();
-            for(int n=0;n<202;n++){
-                int v=n<101?n:201-n;
+            for(int n=0;n<404;n++){
+                int v=n%202<101?n%101:100-n%101;
                 int fill=(int)Math.Round(v*318/100.0);
                 g.FillRectangle(empty,4,6,26,318);
                 if(n>=101){
@@ -176,12 +178,12 @@ static class Scanner {
                     g.FillRectangle(guide,4,132,26,33);
                     g.FillRectangle(guide,4,245,26,28);
                 }
-                g.FillRectangle(n>=101?charged:Brushes.Cyan,4,324-fill,26,fill);
+                g.FillRectangle(n>=303?tinted:n>=202?amber:n>=101?charged:Brushes.Cyan,4,324-fill,26,fill);
                 g.Flush();
                 int result=Mana(b,bytes);
                 if(result!=v)throw new Exception("Expected "+v+" but read "+result);
             }
-            Console.WriteLine("Mana 0..100..0 and missing bar OK: 202 samples in "+timer.ElapsedMilliseconds+" ms");
+            Console.WriteLine("Mana 0..100..0 and missing bar OK: 404 samples in "+timer.ElapsedMilliseconds+" ms");
         }
     }
     public static void Fixture(string path){

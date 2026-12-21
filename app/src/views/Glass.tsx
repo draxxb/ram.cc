@@ -336,7 +336,7 @@ export function Player() {
         </Btn>
         <p className="hint">
           {data && !data.ready
-            ? "Bundled tool missing or changed. Restore the original PlayerRollback folder."
+            ? "Optional add-on. Place the original PlayerRollback folder beside ram.cc.exe to enable this tool."
             : "This opens your separate, unsigned tool. Changes require confirmation there."}
         </p>
       </section>

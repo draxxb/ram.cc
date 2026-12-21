@@ -1,4 +1,20 @@
 # Local account and runtime data
+vault.bin*
+.ramcc-profile
+ram.cc.fresh
+*.ramcc-previous
+**/WebView/
+**/WebView2/
+Cookies
+Cookies-journal
+*.sqlite*
+*.db
+*.db-wal
+*.db-shm
+*.dmp
+*.pfx
+*.pem
+/release-files/
 /skybox/
 *.dds
 *.tex

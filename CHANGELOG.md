@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.4
+
+- New users can download **ram.cc-v0.5.4-windows-x64.zip**, extract the whole folder and open **ram.cc.exe**. Requires Windows x64 and Microsoft Edge WebView2 Runtime.
+- Fresh copies start with an empty profile. No preset game, Follow target, accounts, scripts or automatic imports. Multi-instance mode, HUD tracking, life colors and performance tweaks start off.
+- Rogue Lineage shows live accounts at the top of the picker. Click the Live count to filter the list.
+- Rogue Lineage → All accounts applies selected counter, overlay, tool and launch settings in one step. Include or exclude accounts by name, group or live status.
+- Fixed the live mana percentage reading 0% for orange mana, including bars with dark red cast guides.
+- Existing users can keep their profiles by using Settings → Check for updates. PlayerRollback and AutoHotkey are optional and separate.
+
 ## 0.5.3
 
 - Follow now ranks public Roblox usernames by spelling distance and fills in a clear closest match after a short pause. Undo or Escape restores the original spelling.

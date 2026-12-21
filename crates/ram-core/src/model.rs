@@ -39,6 +39,7 @@ pub struct LauncherSize {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Store {
+    pub use_builtin_games: bool,
     pub launcher_size: Option<LauncherSize>,
     pub scripts: Vec<Script>,
     pub recent_places: Vec<u64>,
@@ -73,6 +74,7 @@ pub struct Store {
 impl Default for Store {
     fn default() -> Self {
         let mut s = Store {
+            use_builtin_games: true,
             launcher_size: None,
             scripts: vec![],
             recent_places: vec![],
@@ -108,6 +110,7 @@ impl Store {
     /// Makes sure the pinned Rogue Lineage entry exists. Called on every load
     /// so a hand-edited store cannot lose it.
     pub fn ensure_builtin_games(&mut self) {
+        if !self.use_builtin_games { return; }
         if !self.games.iter().any(|g| g.place_id == ROGUE_LINEAGE_PLACE_ID) {
             self.games.insert(
                 0,

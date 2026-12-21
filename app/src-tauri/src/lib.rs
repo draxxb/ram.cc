@@ -19,6 +19,7 @@ mod assist;
 mod rogue;
 mod silver;
 mod transfer;
+mod profile;
 mod window_size;
 mod follow_names;
 
@@ -42,11 +43,22 @@ fn glass_effect(window:tauri::WebviewWindow, mode:String)->Result<(),String>{
 }
 
 pub fn run() {
+    let Ok(profile) = profile::current() else {
+        ram_win::window::profile_error();
+        return;
+    };
+    let mut context = tauri::generate_context!();
+    // Apply the per-install WebView path directly. The pinned runtime drops
+    // data_directory when converting WindowConfig into WebviewAttributes.
+    let webview = profile.webview.clone();
+    if webview.is_some() {
+        context.config_mut().app.windows[0].create = false;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .manage::<Shared>(Mutex::new(AppState::init()))
+        .manage::<Shared>(Mutex::new(AppState::init(profile)))
         .invoke_handler(tauri::generate_handler![
             skybox::skybox,skybox::skybox_previews,skybox::skybox_panorama,
             cursor::cursor_status, cursor::set_cursor,
@@ -58,6 +70,7 @@ pub fn run() {
             cmd_accounts::snapshot,
             cmd_accounts::add_account,
             cmd_accounts::update_account,
+            cmd_accounts::apply_preferences,
             cmd_accounts::remove_accounts,
             cmd_accounts::set_main,
             cmd_accounts::reorder_accounts,
@@ -118,7 +131,12 @@ pub fn run() {
             cmd_update::open_url,
         ])
         .on_window_event(window_size::remember)
-        .setup(|app| {
+        .setup(move |app| {
+            if let Some(dir) = webview {
+                tauri::WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
+                    .data_directory(dir)
+                    .build()?;
+            }
             if let Some(window) = app.get_webview_window("main") {
                 if let Ok(hwnd) = window.hwnd() {
                     ram_win::window::set_manager_taskbar_icon(hwnd.0 as isize);
@@ -133,7 +151,7 @@ pub fn run() {
             cmd_diag::spawn_watcher(app.handle().clone());
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building RAM")
         .run(|app, event| {
             if let tauri::RunEvent::ExitRequested { .. } = event {

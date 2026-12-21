@@ -1,7 +1,8 @@
-import { useState, useEffect, useRef, type ReactNode } from "react";
+import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
+  UsersRound,
   ScanLine,
   Droplets,
   MousePointer2,
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 import { Btn, Toggle, Field } from "../components";
 import { useApp } from "../store";
+import { SharedSettings } from "./SharedSettings";
 import { moves, recognize, type Defaults } from "../rogueMoves";
 
 const pages = {
@@ -143,6 +145,13 @@ function load(id: number): Profile {
   }
 }
 type Client = [number, number];
+
+export function groupByLive<T extends {id:number}>(accounts:T[],clients:Client[]) {
+  const online = new Set(clients.map(([id]) => id));
+  const liveAccounts:T[] = [], offlineAccounts:T[] = [];
+  for (const a of accounts) (online.has(a.id) ? liveAccounts : offlineAccounts).push(a);
+  return {liveAccounts, offlineAccounts, online};
+}
 type MeterStats = {
   rate: number;
   value: number;
@@ -227,12 +236,15 @@ export function Assist({
   children: ReactNode;
 }) {
   const { accounts, nameOf, toast } = useApp();
+  const [bulk, setBulk] = useState(false);
   const [page, go] = useState<keyof typeof pages>("Counters");
   const [mode, choose] = useState<Mode>("snap");
   const [clients, found] = useState<Client[]>([]);
   const [id, select] = useState(0);
   const [preferred, pick] = useState(0);
-  const account = accounts.find((a) => a.id === id) ?? accounts[0];
+  const [liveFilter, filterLive] = useState(false);
+  const {liveAccounts, offlineAccounts, online} = useMemo(() => groupByLive(accounts,clients), [accounts,clients]);
+  const account = accounts.find(a => a.id === id) ?? accounts[0];
   const aid = account?.id ?? 0;
   const live = clients.filter((c) => c[0] === aid);
   const pid = live.find((c) => c[1] === preferred)?.[1] ?? live[0]?.[1] ?? 0;
@@ -267,8 +279,15 @@ export function Assist({
       run(false);
     });
   };
+  const onlyLive = liveFilter && online.has(aid);
+  // Prefer an active client on the first poll. Once chosen, keep the target
+  // stable across later joins, exits and changes in the client list order.
+  useEffect(() => {
+    if (visible && page !== "Counters" && !bulk && !id && !running && !busy && liveAccounts.length) select(liveAccounts[0].id);
+    if (liveFilter && !online.has(aid)) filterLive(false);
+  }, [id, aid, running, busy, liveAccounts, liveFilter, online, page, visible, bulk]);
   const polling =
-    (visible && page !== "Counters") ||
+    (visible && (page !== "Counters" || bulk)) ||
     running ||
     busy ||
     !!(o.hot && o.cooldowns && o.slots.length) ||
@@ -518,6 +537,14 @@ export function Assist({
     <div className="desk rogue">
       <div className="row apart">
         <small>ROGUE LINEAGE</small>
+        {!locked && <Btn sm disabled={!accounts.length} onClick={()=>setBulk(true)}>
+          <UsersRound/> All accounts
+        </Btn>}
+        {bulk && <SharedSettings ordered={[...liveAccounts,...offlineAccounts]} online={online}
+          prefix={prefix} close={()=>setBulk(false)}
+          applied={(ids,changes)=>{
+            if (owner===aid && ids.includes(aid) && Object.keys(changes).length) patch(changes);
+          }}/>}
         {locked && (
           <Btn kind="danger" sm onClick={stop}>
             <Square />
@@ -555,13 +582,29 @@ export function Assist({
                 pick(0);
               }}
             >
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {nameOf(a.username)}
-                  {clients.some((c) => c[0] === a.id) ? "  • Live" : ""}
-                </option>
-              ))}
+              {liveAccounts.length > 0 && (
+                <optgroup label={`Live · ${liveAccounts.length}`}>
+                  {liveAccounts.map(a => <option key={a.id} value={a.id}>{nameOf(a.username)} • Live</option>)}
+                </optgroup>
+              )}
+              {!onlyLive && offlineAccounts.length > 0 && (
+                <optgroup label={`Offline · ${offlineAccounts.length}`}>
+                  {offlineAccounts.map(a => <option key={a.id} value={a.id}>{nameOf(a.username)}</option>)}
+                </optgroup>
+              )}
             </select>
+            <button type="button" className="live-filter" aria-pressed={onlyLive}
+              title={onlyLive ? "Show all accounts" : "Show only live Rogue Lineage accounts"}
+              disabled={locked || !liveAccounts.length}
+              onClick={() => {
+                if (!onlyLive && !online.has(aid) && liveAccounts.length) {
+                  select(liveAccounts[0].id);
+                  pick(0);
+                }
+                filterLive(!onlyLive);
+              }}>
+              <i/> Live {liveAccounts.length}
+            </button>
             {live.length > 1 && (
               <select
                 className="select"

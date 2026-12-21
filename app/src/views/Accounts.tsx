@@ -15,8 +15,6 @@ import { ContextMenu, type MenuItem } from "../menu";
 import { useApp } from "../store";
 import { AddAccountDialog, ConfirmDialog, ImportDialog, RevealCookieDialog } from "../dialogs";
 
-const ROGUE_LINEAGE = 3016661674;
-
 function matches(a: Account, q: string): boolean {
   if (!q) return true;
   const s = q;
@@ -66,7 +64,7 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
   const [q, setQ] = useState("");
   const [group, setGroup] = useState("");
   const [dialog, setDialog] = useState<Dialog>(null);
-  const [placeId, setPlaceId] = useState(String(ROGUE_LINEAGE));
+  const [placeId, setPlaceId] = useState(snap?.settings.saved_place ?? "");
   const [jobId, setJobId] = useState("");
   const [follow, setFollow] = useState("");
   const [review,setReview]=useState<Request|null>(null);
