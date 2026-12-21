@@ -56,7 +56,7 @@ impl Frame<'_> {
         }
         Some((start, width))
     }
-    fn candidate(&self, x: usize, y: usize, w: usize, flags: HudReads) -> Option<(u8, u16)> {
+    fn candidate(&self, x: usize, y: usize, w: usize, flags: HudReads) -> Option<Sample> {
         if x == 0 || x + 4 * w >= self.w || y == 0 || y + w >= self.h {
             return None;
         }
@@ -69,7 +69,7 @@ impl Frame<'_> {
         if c - b - bw > w / 4 + 1 || d - c - cw > w / 4 + 1 {
             return None;
         }
-        let mut digits = [0u8; 4];
+        let mut digits = [None; 4];
         for (i, (left, width)) in [(x, w), (b, bw), (c, cw), (d, dw)].into_iter().enumerate() {
             let edge = left + width / 10;
             let mut top = y;
@@ -91,13 +91,16 @@ impl Frame<'_> {
                 return None;
             }
             if (i == 0 && flags.lives) || (i > 0 && flags.days) {
-                digits[i] = self.digit(left, top, width, h)?;
+                digits[i] = self.digit(left, top, width, h);
             }
         }
-        Some((
-            digits[0],
-            100 * digits[1] as u16 + 10 * digits[2] as u16 + digits[3] as u16,
-        ))
+        // Require the entire four-cell frame, but a poor match on one side
+        // of the separator must not discard a good reading on the other.
+        let days = match digits {
+            [_, Some(a), Some(b), Some(c)] => Some(100 * a as u16 + 10 * b as u16 + c as u16),
+            _ => None,
+        };
+        Sample { lives: digits[0], days, silver: None }.any()
     }
     fn digit(&self, x: usize, y: usize, w: usize, h: usize) -> Option<u8> {
         let (mut x0, mut x1, mut y0, mut y1) = (w, 0, h, 0);
@@ -156,12 +159,16 @@ const TEMPLATES: &[(u8, [u8; 9])] = &[
     (3, [14, 17, 1, 2, 6, 1, 1, 17, 14]),
     (4, [2, 6, 6, 10, 10, 18, 31, 2, 2]),
     (4, [2, 6, 10, 10, 18, 31, 2, 2, 2]),
+    // Compact nine-pixel HUD font. The crossbar is above the midpoint
+    // and the bottom stroke is offset to the left.
+    (5, [31, 24, 30, 30, 3, 1, 3, 30, 28]),
     (5, [31, 16, 16, 30, 3, 1, 1, 17, 14]),
     (5, [31, 16, 16, 30, 17, 1, 1, 17, 14]),
     (6, [6, 8, 16, 30, 19, 17, 17, 27, 14]),
     (6, [14, 17, 16, 30, 17, 17, 17, 17, 14]),
     (7, [31, 1, 2, 2, 4, 4, 8, 8, 8]),
     (7, [31, 1, 1, 2, 2, 4, 4, 8, 8]),
+    (8, [14, 27, 19, 14, 27, 17, 17, 27, 14]),
     (8, [14, 27, 17, 10, 14, 27, 17, 27, 14]),
     (8, [14, 17, 17, 17, 14, 17, 17, 17, 14]),
     (9, [14, 27, 17, 17, 19, 15, 1, 2, 12]),
@@ -184,9 +191,10 @@ fn classify(grid: &[f32; 45]) -> Option<u8> {
 }
 #[cfg(test)]
 fn read(w: usize, bytes: &[u8]) -> Option<(u8, u16)> {
-    read_enabled(w, bytes, HudReads::default())
+    let v = read_enabled(w, bytes, HudReads::default())?;
+    Some((v.lives?, v.days?))
 }
-fn read_enabled(w: usize, bytes: &[u8], flags: HudReads) -> Option<(u8, u16)> {
+fn read_enabled(w: usize, bytes: &[u8], flags: HudReads) -> Option<Sample> {
     if w < 45 || bytes.len() % (4 * w) != 0 {
         return None;
     }
@@ -278,12 +286,20 @@ impl Budget {
     }
     // A missing digit is not a conflicting balance. A new value, game join,
     // or start screen invalidates the previous candidate immediately.
-    fn confirm_balance(
+    fn confirm_fields(
         &mut self,
         t: i64,
         value: Option<Sample>,
         mut pair: Option<Sample>,
     ) -> Option<Sample> {
+        if let Some(v) = value {
+            if v.lives.is_some() && self.collected.lives != v.lives {
+                self.collected.lives = None;
+            }
+            if v.days.is_some() && self.collected.days != v.days {
+                self.collected.days = None;
+            }
+        }
         if let Some(amount) = value.and_then(|v| v.silver) {
             if self.collected.silver != Some(amount) {
                 self.collected.silver = None;
@@ -524,9 +540,9 @@ fn capture(key: ProcKey, flags: HudReads) -> Option<Sample> {
         v.silver = ram_win::hud::silver(key, crate::silver::read)
     }
     if flags.lives || flags.days {
-        if let Some((l, d)) = ram_win::hud::sample(key, |w, b| read_enabled(w, b, flags)) {
-            v.lives = flags.lives.then_some(l);
-            v.days = flags.days.then_some(d);
+        if let Some(center) = ram_win::hud::sample(key, |w, b| read_enabled(w, b, flags)) {
+            v.lives = center.lives;
+            v.days = center.days;
         }
     }
     v.any()
@@ -725,10 +741,7 @@ fn tick_window(app: &AppHandle, key: ProcKey, background: bool) {
         let frame = ram_win::hud::covered(key, |w, b, c| {
             let mut v = Sample::default();
             if scan && (flags.lives || flags.days) {
-                if let Some((l, d)) = read_enabled(w, b, flags) {
-                    v.lives = flags.lives.then_some(l);
-                    v.days = flags.days.then_some(d);
-                }
+                v = read_enabled(w, b, flags).unwrap_or_default();
             }
             if scan && flags.silver {
                 v.silver = crate::silver::read(224, c);
@@ -798,7 +811,7 @@ fn tick_window(app: &AppHandle, key: ProcKey, background: bool) {
     // A confirmed life/day pair must never cancel retries for missing silver.
     let play = phase == PlayPhase::Loading;
     let confirmed = if once || play {
-        let pair = w.hud.confirm_balance(t, value, confirmed);
+        let pair = w.hud.confirm_fields(t, value, confirmed);
         w.hud.settle(t, value, pair)
     } else {
         confirmed
@@ -1054,18 +1067,18 @@ mod tests {
         let mut b = Budget::default();
         b.enter_start(1);
         b.leave_start(4);
-        assert_eq!(b.confirm_balance(7, amount(5704), None), None);
-        assert_eq!(b.confirm_balance(9, None, None), None);
-        let pair = b.confirm_balance(11, amount(5704), None);
+        assert_eq!(b.confirm_fields(7, amount(5704), None), None);
+        assert_eq!(b.confirm_fields(9, None, None), None);
+        let pair = b.confirm_fields(11, amount(5704), None);
         assert_eq!(pair, amount(5704));
         assert!(!b.add_pair(pair, HudReads::default()));
-        assert_eq!(b.confirm_balance(13, amount(5705), None), None);
+        assert_eq!(b.confirm_fields(13, amount(5705), None), None);
         assert_eq!(b.collected.silver, None);
-        assert_eq!(b.confirm_balance(15, amount(5704), None), None);
+        assert_eq!(b.confirm_fields(15, amount(5704), None), None);
         b.enter_start(16);
         b.leave_start(17);
-        assert_eq!(b.confirm_balance(20, amount(5704), None), None);
-        assert_eq!(b.confirm_balance(29, amount(5704), None), None);
+        assert_eq!(b.confirm_fields(20, amount(5704), None), None);
+        assert_eq!(b.confirm_fields(29, amount(5704), None), None);
     }
     #[test]
     fn menu_to_play_ignores_temporary_zero() {
@@ -1134,6 +1147,57 @@ mod tests {
         assert!(!c.ready(29));
         assert!(c.ready(30));
     }
+    #[test]
+    fn compact_counter_and_partial_fields() {
+        // Approximate ink weights for a 6x9 glyph, centered on 12x15 paper.
+        let glyphs = [
+            ["059950","696696","431049","010178","004981","069400","393000","795555","999999"],
+            ["009930","002930","002930","001920","002920","002930","002930","002920","002920"],
+            ["899993","975541","989750","996792","110077","000068","100296","565990","799610"],
+            ["179840","786793","870294","499890","885795","920068","830086","785793","169830"],
+        ];
+        let frame = |missing: Option<usize>| {
+            let mut b = vec![0u8; 72 * 20 * 4];
+            for (i, left) in [4, 23, 36, 49].into_iter().enumerate() {
+                for y in 0..15 {
+                    for x in 0..12 {
+                        let idx = ((y + 2) * 72 + left + x) * 4;
+                        let weight = if Some(i) != missing && (3..9).contains(&x) && (3..12).contains(&y) {
+                            glyphs[i][y-3].as_bytes()[x-3] - b'0'
+                        } else { 0 };
+                        let ink = weight * 21;
+                        b[idx..idx+4].copy_from_slice(&[221-ink, 240-ink, 255-ink, 255]);
+                    }
+                }
+            }
+            b
+        };
+        let flags = HudReads::default();
+        assert_eq!(read(72, &frame(None)), Some((2, 158)));
+        for i in 0..4 {
+            let v = read_enabled(72, &frame(Some(i)), flags).unwrap();
+            assert_eq!(v.lives, (i != 0).then_some(2));
+            assert_eq!(v.days, (i == 0).then_some(158));
+        }
+        let only_days = HudReads { lives: false, ..flags };
+        let v = read_enabled(72, &frame(None), only_days).unwrap();
+        assert_eq!((v.lives, v.days), (None, Some(158)));
+    }
+
+    #[test]
+    fn changed_counter_must_be_reconfirmed_while_waiting_for_balance() {
+        let mut budget = Budget::default();
+        let old = Sample { lives: Some(1), days: Some(157), silver: None };
+        budget.add_pair(Some(old), HudReads::default());
+        let new = Sample { lives: Some(2), days: Some(158), silver: Some(405) };
+        let coin = Sample { silver: Some(405), ..Default::default() };
+        let confirmed = budget.confirm_fields(2, Some(new), Some(coin));
+        assert!(!budget.add_pair(confirmed, HudReads::default()));
+        assert_eq!(budget.collected, coin);
+        assert!(budget.add_pair(Some(new), HudReads::default()));
+        assert_eq!(budget.collected, new);
+    }
+
     #[test]
     fn screenshot() {
         let Ok(path) = std::env::var("GLASS_HUD_FIXTURE") else {
@@ -1351,6 +1415,10 @@ fn on_close_signal(app: &AppHandle, key: ProcKey, signal: Signal) {
             None
         };
         let start = !hover && !menu && ram_win::hud::play_screen(key) == Some(true);
+        // A bright scene can wash out the Play / Controls signatures.
+        // Only the tight click zone may re-arm a missed Play. Ignore ordinary
+        // clicks in this region while the in-game Menu button is visible.
+        let possible_play = signal == Signal::PlayClick && !start && !ram_win::hud::menu_button(key);
         let t = now();
         let Ok(mut s) = shared.lock() else { return };
         if s.read_only
@@ -1373,7 +1441,7 @@ fn on_close_signal(app: &AppHandle, key: ProcKey, signal: Signal) {
         if signal == Signal::PlayArea {
             return;
         }
-        if signal == Signal::PlayClick && w.hud.phase == PlayPhase::Normal && w.hud.probe_until < t
+        if signal == Signal::PlayClick && !possible_play && w.hud.phase == PlayPhase::Normal && w.hud.probe_until < t
         {
             return;
         }

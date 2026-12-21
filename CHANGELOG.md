@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.17
+
+- Recognize the compact HUD font for day 158 and similar values. A missing digit on one side of the divider no longer blocks the other side.
+- Retry a Play click when a bright background obscures the start screen labels.
+- Keep checking changed readings while waiting for the balance. Show an arrow beside each value carried over from an earlier reading.
+
 ## 0.5.16
 
 - Apply a macro folder to multiple accounts or whole groups. Uncheck exceptions, search by name or group and review the recipients before saving.

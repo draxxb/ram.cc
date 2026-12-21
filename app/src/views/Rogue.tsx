@@ -14,6 +14,8 @@ export function Counters({ a }: { a: Account }) {
   const v = a.rogue;
   const fields = a.hud_reads;
   if(!fields.lives && !fields.days && !fields.silver) return <span className="muted reads-off">HUD off</span>;
+  const olderLives = !!v?.lives_at && v.lives_at < v.at;
+  const olderDays = !!v?.days_at && v.days_at < v.at;
   const olderSilver = !!v?.silver_at && v.silver_at < v.at;
   return (
     <span
@@ -21,10 +23,10 @@ export function Counters({ a }: { a: Account }) {
       title={v ? "Last confirmed " + date(v.at) : "No confirmed reading"}
     >
       {fields.lives&&<span data-life={lifeColor(a)} title={v?.lives!=null?"Lives · "+date(v.lives_at??v.at):"No lives reading"}>
-        <Heart /> {v?.lives ?? "–"} {v?.lives === 1 ? "life" : "lives"}
+        <Heart /> {v?.lives ?? "–"} {v?.lives === 1 ? "life" : "lives"}{olderLives && <small aria-label="Earlier life reading"> ↺</small>}
       </span>}
       {fields.days&&<span title={v?.days!=null?"Days · "+date(v.days_at??v.at):"No day reading"}>
-        <Sun /> Day {v?.days!=null ? String(v.days).padStart(3, "0") : "–––"}
+        <Sun /> Day {v?.days!=null ? String(v.days).padStart(3, "0") : "–––"}{olderDays && <small aria-label="Earlier day reading"> ↺</small>}
       </span>}
       {fields.silver&&<span className="silver" title={v?.silver_at ? (olderSilver ? "Previous silver reading · " : "Silver · ") + date(v.silver_at) : "No confirmed silver reading"}>
         <Coins/> {v?.silver?.toLocaleString() ?? "–"}<span className="currency"> silver</span>{olderSilver && <small aria-label="Earlier silver reading"> ↺</small>}
@@ -162,8 +164,8 @@ function CounterPage() {
         <p className="hint">
           Right-click an account and choose HUD readings to switch lives, days or silver on and off.
           Covered clients use a temporary window capture. Minimized or protected windows can’t always be read.
-          Images stay in memory. If the silver amount is hidden, the last confirmed
-          amount stays visible. Hover over the coin to see when it was read.
+          Images stay in memory. Each counter updates independently. A ↺ marks a value kept from an earlier reading.
+          Hover over a counter to see when it was last confirmed.
         </p>
       </section>
       <section className="pane">
