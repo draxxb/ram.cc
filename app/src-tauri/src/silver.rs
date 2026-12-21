@@ -92,6 +92,7 @@ impl Crop<'_> {
             // Subpixel positioning after a separator sometimes makes 1
             // five pixels wide and shifts the stem one column to the right.
             (1, [14, 126, 14, 14, 14, 14, 14, 14, 127, 127]),
+            (5, [62, 62, 48, 48, 62, 6, 3, 6, 126, 60]),
             (6, [30, 63, 96, 96, 127, 99, 97, 99, 63, 30]),
             (1, [28, 60, 28, 28, 28, 28, 28, 28, 127, 127]),
             (2, [28, 126, 6, 6, 6, 12, 28, 56, 127, 127]),
@@ -227,32 +228,40 @@ mod tests {
     }
     #[test]
     fn narrow_stems_after_thousands_separator() {
-        let mut b = vec![0u8; 100 * 24 * 4];
-        let mut draw = |x: usize, y: usize, w: usize, rows: &[u8]| {
-            for (j, row) in rows.iter().enumerate() {
-                for i in 0..w {
-                    if row & (1 << (w - i - 1)) != 0 {
-                        let idx = 4 * ((y + j) * 100 + x + i);
-                        b[idx..idx + 4].fill(255);
+        for amount in [6110, 6095] {
+            let mut b = vec![0u8; 100 * 24 * 4];
+            let mut draw = |x: usize, y: usize, w: usize, rows: &[u8]| {
+                for (j, row) in rows.iter().enumerate() {
+                    for i in 0..w {
+                        if row & (1 << (w - i - 1)) != 0 {
+                            let idx = 4 * ((y + j) * 100 + x + i);
+                            b[idx..idx + 4].fill(255);
+                        }
                     }
                 }
+            };
+            let narrow = [6, 30, 6, 6, 6, 6, 6, 6, 31, 31];
+            draw(36, 5, 6, &[7, 31, 48, 48, 63, 51, 49, 51, 31, 7]);
+            draw(44, 13, 3, &[7, 7, 3, 2, 4]);
+            if amount == 6110 {
+                draw(49, 5, 5, &narrow);
+                draw(57, 5, 5, &narrow);
+                draw(64, 5, 7, &DIGITS[0]);
+            } else {
+                draw(48, 5, 7, &DIGITS[0]);
+                draw(56, 5, 7, &[28, 62, 98, 99, 127, 59, 3, 6, 62, 56]);
+                draw(64, 5, 7, &[62, 62, 48, 48, 62, 6, 3, 6, 126, 60]);
             }
-        };
-        let narrow = [6, 30, 6, 6, 6, 6, 6, 6, 31, 31];
-        draw(36, 5, 6, &[7, 31, 48, 48, 63, 51, 49, 51, 31, 7]);
-        draw(44, 13, 3, &[7, 7, 3, 2, 4]);
-        draw(49, 5, 5, &narrow);
-        draw(57, 5, 5, &narrow);
-        draw(64, 5, 7, &DIGITS[0]);
-        assert_eq!(
-            Crop {
-                b: &b,
-                w: 100,
-                h: 24
-            }
-            .amount(10, 0, 20),
-            Some(6110)
-        );
+            assert_eq!(
+                Crop {
+                    b: &b,
+                    w: 100,
+                    h: 24
+                }
+                .amount(10, 0, 20),
+                Some(amount)
+            );
+        }
     }
     #[test]
     fn digit_templates() {
