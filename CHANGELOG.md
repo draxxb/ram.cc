@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.5
+
+- Enabling Mana overlay now looks for the bar in the selected foreground game and retries as the HUD loads. The individual switch enables the percentage if no display has been chosen.
+- The reader measures the empty track against the frame brightness instead of using a list of mana colors. It handles dark scenes and red cast guides.
+- Mana and hotbar positions now keep separate window sizes. Resizing the game can trigger a new mana scan without discarding saved move edits.
+
 ## 0.5.4
 
 - New users can download **ram.cc-v0.5.4-windows-x64.zip**, extract the whole folder and open **ram.cc.exe**. Requires Windows x64 and Microsoft Edge WebView2 Runtime.

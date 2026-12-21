@@ -24,7 +24,10 @@ class Options {
     public bool snap=false,brew=false,sell=false,day=false;
     public Move[] slots=new Move[0];
     public Scanner.Bar bar=null;
-    public int width=0,height=0,opacity=85;
+    public int width=0,height=0,opacity=85,barWidth=0,barHeight=0;
+    public bool BarFits(Rectangle r){
+        return bar!=null&&(barWidth>0?barWidth:width)==r.Width&&(barHeight>0?barHeight:height)==r.Height;
+    }
     public bool Enabled(string mode){
         return (mode=="snap"&&snap)||(mode=="brew"&&brew)||(mode=="sell"&&sell)||(mode=="day"&&day);
     }
@@ -118,6 +121,30 @@ static class Worker {
         surface.CopyFromScreen(box.Location,Point.Empty,box.Size);
         return Scanner.Mana(strip,pixels);
     }
+    // Scan only the left HUD margin of the selected foreground client. Once
+    // locked, use the tiny strip to recheck the rails instead of rescanning.
+    static long nextSearch;
+    static Size lastSize;
+    static bool looking;
+    static void AutoLocate(Options o,Rectangle r){
+        if(!o.mana){looking=false;lastSize=Size.Empty;return;}
+        if(r.IsEmpty||scanning||Automation.Running)return;
+        long now=Stopwatch.GetTimestamp();
+        if(r.Size==lastSize && now<nextSearch)return;
+        lastSize=r.Size;
+        nextSearch=now+Stopwatch.Frequency;
+        if(o.BarFits(r) && Percent(o.bar,r)>=0){looking=false;return;}
+        if(!looking){looking=true;Post(new{kind="searching"});}
+        int width=Math.Min(240,r.Width);
+        var area=new Rectangle(r.X,r.Y,width,r.Height);
+        if(!Owns(new Point(r.X+34,r.Top+r.Height/2)))return;
+        using(var b=Region(area)){
+            var bar=Scanner.Rails(b);
+            if(bar==null||!Foreground()||Rect()!=r||Percent(bar,r)<0)return;
+            looking=false;
+            Post(new{kind="autoBar",bar=bar,width=r.Width,height=r.Height});
+        }
+    }
     static volatile bool shutdown;
     static Options current=new Options();
     static readonly System.Collections.Concurrent.ConcurrentQueue<Message> messages=new System.Collections.Concurrent.ConcurrentQueue<Message>();
@@ -125,6 +152,7 @@ static class Worker {
     static void Handle(Message m){
         if(m.cmd=="stop"){Automation.Cancel();return;}
         if(m.options==null)return;
+        if(current.mana!=m.options.mana){nextSearch=0;looking=false;}
         current=m.options;
         if(m.cmd=="config"){if(!current.Enabled(Automation.Mode))Automation.Cancel();return;}
         if(scanning||Automation.Running){Status("Stop the current task first.");return;}
@@ -179,9 +207,12 @@ static class Worker {
             }
             try{
                 Message msg;while(messages.TryDequeue(out msg))Handle(msg);
-                bool visible=Foreground()&&((current.hot&&current.cooldowns)||(current.mana&&(current.ticks||current.percent||current.marks)));
+                bool front=Foreground();
+                var client=front?Rect():Rectangle.Empty;
+                if(front && current.mana)AutoLocate(current,client);
+                bool visible=front&&((current.hot&&current.cooldowns)||(current.mana&&(current.ticks||current.percent||current.marks)));
                 timer.Interval=visible?15:90;
-                if(visible)hud.Update(current,Rect());else hud.Hide();
+                if(visible)hud.Update(current,client);else hud.Hide();
             }catch(Exception e){hud.Hide();Status(e.Message);}
         };
         new Thread(Reader){IsBackground=true}.Start();
@@ -286,7 +317,7 @@ class Hud:IDisposable{
             }
         }else if(cards.Visible)cards.Hide();
         var mbar=o.bar;
-        if(!valid||!o.mana||mbar==null||mbar.w<4||mbar.w>250||mbar.h<50||mbar.h>r.Height||mbar.x<0||mbar.x>r.Width-mbar.w||mbar.y<0||mbar.y>r.Height-mbar.h){HideMana();return;}
+        if(!o.BarFits(r)||!o.mana||mbar==null||mbar.w<4||mbar.w>250||mbar.h<50||mbar.h>r.Height||mbar.x<0||mbar.x>r.Width-mbar.w||mbar.y<0||mbar.y>r.Height-mbar.h){HideMana();return;}
         bool layout=drawn!=o||previousRect!=r;
         int h=mbar.h;
         if(o.percent){

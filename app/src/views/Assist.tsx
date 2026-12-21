@@ -110,6 +110,8 @@ const fresh = () => ({
   opacity: 85,
   slots: [] as Move[],
   bar: null as Rect | null,
+  barWidth: 0,
+  barHeight: 0,
   width: 0,
   height: 0,
   snapRun: recipe(),
@@ -291,7 +293,7 @@ export function Assist({
     running ||
     busy ||
     !!(o.hot && o.cooldowns && o.slots.length) ||
-    !!(o.mana && o.bar);
+    o.mana;
   useEffect(() => {
     if (!polling) return;
     let disposed = false;
@@ -320,6 +322,16 @@ export function Assist({
           measure(d);
           return;
         }
+        if (d.kind === "searching") {
+          say("Looking for the mana bar · Keep the game and both edges visible");
+          measure(null);
+          return;
+        }
+        if (d.kind === "autoBar") {
+          save(prev => prev.mana ? { ...prev, bar: d.bar, barWidth: d.width, barHeight: d.height } : prev);
+          say("Mana bar found automatically · " + d.bar.w + " × " + d.bar.h + " px");
+          return;
+        }
         busySet(false);
         if (d.kind === "run") run(d.running);
         if (d.message) say(d.message);
@@ -337,13 +349,13 @@ export function Assist({
         );
         if (d.kind === "slots") focus(d.slots[0].slot);
         save((prev) => {
-          const same = prev.width === d.width && prev.height === d.height;
           const base = { ...prev, width: d.width, height: d.height };
           if (d.kind === "bar")
-            return { ...base, bar: d.bar, slots: same ? prev.slots : [] };
+            return { ...prev, bar: d.bar, barWidth: d.width, barHeight: d.height };
           return {
             ...base,
-            bar: same ? prev.bar : null,
+            barWidth: prev.barWidth || prev.width,
+            barHeight: prev.barHeight || prev.height,
             slots: d.slots.map((s) => {
               const name = recognize(s.text);
               const old = prev.slots.find(
@@ -388,7 +400,7 @@ export function Assist({
     if (!pid) return;
     if (
       (o.hot && o.cooldowns && o.slots.length) ||
-      (o.mana && o.bar && (o.marks || o.ticks || o.percent)) ||
+      o.mana ||
       running
     )
       send("config");
@@ -401,7 +413,17 @@ export function Assist({
       label={label}
       hint={hint}
       checked={o[k]}
-      onChange={(v) => patch({ [k]: v })}
+      onChange={(v) => {
+        if (k === "mana") {
+          measure(null);
+          say(v ? "Focus the game to find the mana bar automatically." : "");
+          if (v && !o.percent && !o.marks && !o.ticks) {
+            patch({mana:true,percent:true});
+            return;
+          }
+        }
+        patch({ [k]: v });
+      }}
     />
   );
   const nav = (p: keyof typeof pages) => {
@@ -779,7 +801,7 @@ export function Assist({
                 {toggle(
                   "mana",
                   "Mana overlay",
-                  "Only visible while this game is in front.",
+                  "Finds the bar automatically while this game is in front.",
                 )}
                 {o.mana && locate}
               </div>
@@ -851,7 +873,7 @@ export function Assist({
                   {o.bar ? (
                     <>
                       <small>
-                        BAR BOUNDS · {o.width} × {o.height}
+                        BAR BOUNDS · {o.barWidth || o.width} × {o.barHeight || o.height}
                       </small>
                       <div className="assist-fields">
                         {(["x", "y", "w", "h"] as const).map((k, i) => (
@@ -866,8 +888,8 @@ export function Assist({
                     </>
                   ) : (
                     <p>
-                      Show the entire mana bar and click Find mana bar. Choose
-                      at least one display above.
+                      Bring the game to the front. The bar is detected automatically
+                      once both edges are visible. Choose a display above.
                     </p>
                   )}
                 </>

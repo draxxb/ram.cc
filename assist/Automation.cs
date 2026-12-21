@@ -153,7 +153,7 @@ class Automation {
         }
         if(m.mode=="snap"){
             Slot(r.key);
-            if(m.options.bar==null||m.options.width!=window.Width||m.options.height!=window.Height)
+            if(!m.options.BarFits(window))
                 throw new Exception("Find the mana bar at this window size first");
             if(r.low<0||r.high>100||r.low>=r.high)throw new Exception("Choose a mana range");
             int shrink=(int)((r.high-r.low)*(100-Math.Min(100,Math.Max(1,r.middle)))/200.0);

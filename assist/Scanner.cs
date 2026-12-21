@@ -93,39 +93,56 @@ static class Scanner {
         }
         return list.ToArray();
     }
+    // The frame and uncharged track dim together. Measure that change at the
+    // rails so a dark scene does not turn an empty bar into a charge.
     static bool Gold(int r,int g,int b){
-        return Math.Abs(r-230)+Math.Abs(g-171)+Math.Abs(b-113)<=24 ||
+        return (r>=128 && Math.Abs(230*g-171*r)<=1700 && Math.Abs(230*b-113*r)<=1700) ||
                (r>=215&&g>=205&&b>=150&&b<=r-28&&Math.Abs(r-g)<=40);
     }
     public static Bar Rails(Bitmap b){
         var bars=new List<Bar>();
         int limit=Math.Max(55,b.Height/8);
-        for(int x=1;x<b.Width*0.4;x++){
-            int n=0;
-            for(int y=0;y<b.Height;y++){
-                var p=b.GetPixel(x,y);
-                if(Gold(p.R,p.G,p.B)){n++;continue;}
-                if(n>limit)bars.Add(new Bar{x=x,y=y-n,h=n});n=0;
+        int width=Math.Max(1,(int)Math.Ceiling(b.Width*0.4));
+        var bits=b.LockBits(new Rectangle(0,0,width,b.Height),ImageLockMode.ReadOnly,PixelFormat.Format32bppRgb);
+        var row=new byte[width*4];
+        var run=new int[width];
+        int height=bits.Height;
+        try{
+            for(int y=0;y<=height;y++){
+                if(y<height)Marshal.Copy(IntPtr.Add(bits.Scan0,y*bits.Stride),row,0,row.Length);
+                for(int x=1;x<width;x++){
+                    int p=x*4;
+                    if(y<height&&Gold(row[p+2],row[p+1],row[p])){run[x]++;continue;}
+                    if(run[x]>limit)bars.Add(new Bar{x=x,y=y-run[x],h=run[x]});
+                    run[x]=0;
+                }
             }
-        }
+        }finally{b.UnlockBits(bits);}
         Bar best=null;
         foreach(var l in bars)foreach(var r in bars)
             if(r.x-l.x>12 && r.x-l.x<100 && Math.Abs(l.h-r.h)<5 && Math.Abs(l.y-r.y)<4 &&
                (best==null||l.h>best.h))best=new Bar{x=l.x+3,y=l.y,w=r.x-l.x-5,h=l.h};
         return best;
     }
-    static readonly int[][] EmptyColors={new[]{82,64,73},new[]{91,72,79},new[]{65,51,58},new[]{151,120,136},new[]{167,132,145},new[]{120,94,107}};
-    static bool Empty(byte[] data,int offset){
-        int r=data[offset+2],g=data[offset+1],b=data[offset];
-        // Dark crimson cast guides can tint the empty track. Amber fill has much less blue, even under the guide.
-        if(r<156&&g<88&&b>=32&&b>=g-16&&b<92&&r>g+26&&r>b+20)return true;
-        foreach(var e in EmptyColors)if(Math.Abs(e[0]-r)+Math.Abs(e[1]-g)+Math.Abs(e[2]-b)<=29)return true;
-        return false;
+    static bool Near(int r,int g,int b,int x,int y,int z){
+        return Math.Abs(r-x)<=3 && Math.Abs(g-y)<=3 && Math.Abs(b-z)<=3;
     }
-    static bool Border(byte[] data,int offset){
-        for(int j=0;j<6;j++,offset+=4)
-            if(Gold(data[offset+2],data[offset+1],data[offset]))return true;
-        return false;
+    // Match only the empty surface. Nothing about the hue or brightness of
+    // the charged part is assumed. A guide also tints the left inside bevel.
+    static bool Empty(byte[] data,int offset,int baseR,int baseG,int baseB,bool guide){
+        int r=data[offset+2],g=data[offset+1],b=data[offset];
+        if(Near(r,g,b,baseR,baseG,baseB))return true;
+        if(guide && (Near(r,g,b,46+baseR*7/10,baseG*7/10,baseB*7/10) ||
+                     Near(r,g,b,112,49,55)))return true;
+        return Near(r,g,b,151,120,136)||Near(r,g,b,167,132,145)||Near(r,g,b,120,94,107);
+    }
+    static int Border(byte[] data,int offset,bool right){
+        // Prefer the long rail, not the tiny gold ornaments at either end.
+        for(int j=0;j<6;j++){
+            int p=offset+4*(right?5-j:j);
+            if(Gold(data[p+2],data[p+1],data[p]))return data[p+2];
+        }
+        return 0;
     }
     // Keep the rails in the capture to reject menus and loading screens. Exclude
     // both beveled end caps from the fill height instead of rounding low mana to 0.
@@ -136,20 +153,25 @@ static class Scanner {
         return ReadPixels(pixels,width,h);
     }
     public static int ReadPixels(byte[] pixels,int width,int h){
+        if(width<12||h<50||pixels.Length/4/width<h)return -1;
         int stride=4*width;
-        int rails=0;
+        int rails=0,brightness=0;
         for(int i=1;i<=7;i++){
             int row=stride*(h*i/8);
-            if(Border(pixels,row)&&Border(pixels,row+stride-24))rails++;
+            int l=Border(pixels,row,false),r=Border(pixels,row+stride-24,true);
+            if(l!=0&&r!=0){rails++;brightness+=l+r;}
         }
         if(rails<5)return -1;
+        int light=(brightness+rails)/(2*rails);
+        int baseR=(82*light+115)/230,baseG=(64*light+115)/230,baseB=(73*light+115)/230;
         int inset=Math.Max(1,(int)Math.Round(h*0.017));
         int best=0,score=0,edge=inset;
         int mid=width/2,delta=Math.Max(1,(width-8)/6);
         for(int y=inset;y<h-inset;y++){
-            int p=stride*y+mid*4;
-            bool a=Empty(pixels,p),b1=Empty(pixels,p-delta*4);
-            bool empty=a==b1?a:Empty(pixels,p+delta*4);
+            int p=stride*y+mid*4,bevel=stride*y+12;
+            bool guide=pixels[bevel+2]>pixels[bevel+1]*2+10;
+            bool a=Empty(pixels,p,baseR,baseG,baseB,guide),b1=Empty(pixels,p-delta*4,baseR,baseG,baseB,guide);
+            bool empty=a==b1?a:Empty(pixels,p+delta*4,baseR,baseG,baseB,guide);
             score+=empty?1:-1;
             if(score>best){best=score;edge=y+1;}
         }
@@ -174,9 +196,9 @@ static class Scanner {
                 int fill=(int)Math.Round(v*318/100.0);
                 g.FillRectangle(empty,4,6,26,318);
                 if(n>=101){
-                    g.FillRectangle(guide,4,54,26,32);
-                    g.FillRectangle(guide,4,132,26,33);
-                    g.FillRectangle(guide,4,245,26,28);
+                    g.FillRectangle(guide,3,54,26,32);
+                    g.FillRectangle(guide,3,132,26,33);
+                    g.FillRectangle(guide,3,245,26,28);
                 }
                 g.FillRectangle(n>=303?tinted:n>=202?amber:n>=101?charged:Brushes.Cyan,4,324-fill,26,fill);
                 g.Flush();
@@ -184,6 +206,30 @@ static class Scanner {
                 if(result!=v)throw new Exception("Expected "+v+" but read "+result);
             }
             Console.WriteLine("Mana 0..100..0 and missing bar OK: 404 samples in "+timer.ElapsedMilliseconds+" ms");
+            // Sweep the RGB cube, including black, white and gray. Test every
+            // percentage on a dim track and on the normal HUD.
+            int count=0;
+            foreach(int light in new[]{230,185}){
+                using(var rail=new SolidBrush(Color.FromArgb(light,171*light/230,113*light/230)))
+                using(var track=new SolidBrush(Color.FromArgb(82*light/230,64*light/230,73*light/230))){
+                    g.Clear(Color.Black);
+                    g.FillRectangle(rail,1,0,1,330);g.FillRectangle(rail,32,0,1,330);
+                    for(int rgb=0;rgb<125;rgb++){
+                        using(var fillColor=new SolidBrush(Color.FromArgb(rgb%5*255/4,rgb/5%5*255/4,rgb/25*255/4))){
+                            for(int v=0;v<=100;v++){
+                                int fill=(int)Math.Round(v*318/100.0);
+                                g.FillRectangle(track,4,6,26,318);
+                                g.FillRectangle(fillColor,4,324-fill,26,fill);
+                                g.Flush();
+                                int value=Mana(b,bytes);
+                                if(value!=v)throw new Exception("RGB sweep "+rgb+" expected "+v+" got "+value);
+                                count++;
+                            }
+                        }
+                    }
+                }
+            }
+            Console.WriteLine("Color and brightness sweep OK: "+count+" samples");
         }
     }
     public static void Fixture(string path){
