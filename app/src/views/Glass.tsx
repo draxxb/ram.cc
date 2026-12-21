@@ -1,3 +1,4 @@
+import { groupOrder } from "./Groups";
 import { SkyboxPanel } from "./Skybox";
 import { CursorPanel } from "./Cursor";
 import { createPortal } from "react-dom";
@@ -620,9 +621,167 @@ function folderGroups(profiles: Profile[], folders: MacroFolder[]) {
   ];
 }
 
+export function ApplyMacroFolder({ initialFolder, initialTargets = [], close, manage }: {
+  initialFolder?: MacroFolder;
+  initialTargets?: number[];
+  close: () => void;
+  manage?: () => void;
+}) {
+  const { accounts, nameOf, snap, refresh, toast } = useApp();
+  const sources = (snap?.macro_folders ?? []).filter(f => f.scripts.length > 0);
+  const initial = initialFolder ?? (sources.length === 1 ? sources[0] : undefined);
+  const [sourceId, setSourceId] = useState(initial?.id ?? 0);
+  const [name, setName] = useState(initial?.name ?? "");
+  const [keep, setKeep] = useState(false);
+  // Keep the rows that opened the menu visible, without reordering as boxes are checked.
+  const [preselected] = useState(() => new Set(initialTargets));
+  const [picked, setPicked] = useState(preselected);
+  const [query, setQuery] = useState("");
+  const [review, setReview] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const source = sources.find(f => f.id === sourceId);
+  const normalized = name.trim().toLowerCase();
+  const conflicts = new Set(snap?.macro_folders.filter(f => f.name.toLowerCase() === normalized).map(f => f.account));
+  const hidden = snap?.settings.hide_usernames;
+  const labels = new Map(accounts.map(a => [a.id, nameOf(a.username)]));
+  const search = query.trim().toLowerCase();
+  const rows = accounts.map(a => {
+    const label = labels.get(a.id)!;
+    const alias = hidden ? "" : a.alias;
+    const reason = a.id === source?.account ? "Source" : conflicts.has(a.id) ? "Already exists" : "";
+    const matches = [label, alias, a.group || "No group"].join(" ").toLowerCase().includes(search);
+    return { id: a.id, group: a.group, label, alias, reason, matches, checked: !reason && picked.has(a.id) };
+  });
+  const targets = rows.filter(r => r.checked).map(r => r.id);
+  const shown = rows.filter(r => r.matches && (!review || r.checked));
+  const groups = new Map<string, typeof rows>();
+  for (const row of shown) {
+    if (!groups.has(row.group)) groups.set(row.group, []);
+    groups.get(row.group)!.push(row);
+  }
+  const order = groupOrder([...groups.keys()], snap?.settings.group_layout ?? []);
+  if (preselected.size) {
+    const firstGroups = new Set(rows.filter(r => preselected.has(r.id)).map(r => r.group));
+    order.sort((a,b) => Number(firstGroups.has(b.name)) - Number(firstGroups.has(a.name)));
+    for (const members of groups.values()) {
+      members.sort((a,b) => Number(preselected.has(b.id)) - Number(preselected.has(a.id)));
+    }
+  }
+  const mark = (items: typeof rows, on: boolean) => {
+    setPicked(prev => {
+      const next = new Set(prev);
+      for (const r of items) {
+        if (r.reason) continue;
+        if (on) next.add(r.id);
+        else next.delete(r.id);
+      }
+      return next;
+    });
+  };
+  const invalid = !normalized || normalized === "unfiled";
+  const save = async () => {
+    if (!source || busy || invalid || !targets.length) return;
+    setBusy(true);
+    setError("");
+    try {
+      await invoke("edit_macro_folder", { account: source.account,
+        change: { kind: "copy", id: source.id, name, targets, keep_enabled: keep } });
+    } catch (e) {
+      setError(String(e));
+      setBusy(false);
+      return;
+    }
+    close();
+    toast("Applied " + name.trim() + " to " + targets.length + (targets.length === 1 ? " account." : " accounts."), "good");
+    await refresh().catch(e => toast(String(e), "bad"));
+  };
+
+  const empty = !sources.length;
+  return createPortal(<Modal title="Apply macro folder" wide={!empty} onClose={() => { if (!busy) close(); }} footer={<>
+    <Btn disabled={busy} onClick={close}>Cancel</Btn>
+    {empty ? manage && <Btn kind="primary" onClick={manage}>Manage AHK scripts</Btn> :
+      <Btn kind="primary" disabled={busy || !source || invalid || !targets.length} onClick={save}>
+        {busy ? "Applying…" : "Apply to " + targets.length + (targets.length === 1 ? " account" : " accounts")}
+      </Btn>}
+  </>}>
+    {empty ? <p>Create a folder in AHK scripts and add at least one script to it first.</p> :
+    <fieldset className="macro-apply" disabled={busy}>
+      <div className="macro-options">
+        <Field label="Source folder">
+          <select aria-label="Source folder" className="select" value={sourceId} autoFocus={!initialFolder}
+            onChange={e => {
+              const next = sources.find(f => f.id === Number(e.target.value));
+              setSourceId(next?.id ?? 0);
+              setName(next?.name ?? "");
+              setKeep(false);
+              setError("");
+              setReview(false);
+            }}>
+            <option value={0} disabled>Choose a folder…</option>
+            {sources.map(f => <option key={f.id} value={f.id}>{f.name} · {labels.get(f.account)}</option>)}
+          </select>
+        </Field>
+        <Field label="Folder name on recipients" hint={normalized === "unfiled" ? "Unfiled is reserved." : undefined}>
+          <input className="input" aria-label="Folder name on recipients" maxLength={48} disabled={!source}
+            value={name} onChange={e => setName(e.target.value)}/>
+        </Field>
+        <Toggle label="Keep enabled scripts on" checked={keep} onChange={setKeep}
+          hint={keep ? "Enabled scripts can run on the next matching launch." : "All copies start disabled."}/>
+        <div className="macro-note">
+          <strong>{source ? source.scripts.length + (source.scripts.length === 1 ? " script" : " scripts") + " per account" : "One-time copy"}</strong>
+          <div>Each copy has its own settings and uses the same local files. Existing folders are skipped.</div>
+        </div>
+      </div>
+      <div className="macro-recipients">
+        <div className="row">
+          <strong className="grow">Accounts</strong>
+          <Btn sm disabled={!shown.some(r => !r.reason && !r.checked)} onClick={() => mark(shown, true)}>
+            {search ? "Select results" : "Select all"}
+          </Btn>
+          <Btn sm disabled={!picked.size} onClick={() => {setPicked(new Set()); setReview(false);}}>Clear all</Btn>
+        </div>
+        <input className="input" type="search" autoFocus={!!initialFolder} aria-label="Search accounts and groups"
+          placeholder="Search accounts and groups" value={query} onChange={e => setQuery(e.target.value)}/>
+        <div className="macro-recipients-list" role="group" aria-label="Recipients">
+          {order.map(({ name: group }) => {
+            const members = groups.get(group)!;
+            const eligible = members.filter(r => !r.reason);
+            const count = eligible.filter(r => r.checked).length;
+            const groupName = group || "No group";
+            return <section key={group}>
+              <label className="macro-group">
+                <input type="checkbox" aria-label={"Select " + groupName + (search ? " matches" : " group")}
+                  ref={el => { if (el) el.indeterminate = count > 0 && count < eligible.length; }}
+                  disabled={!eligible.length} checked={!!count && count === eligible.length}
+                  onChange={e => mark(eligible, e.target.checked)}/>
+                <strong className="ellipsis grow">{groupName}</strong>
+                <small>{count} / {eligible.length}{search ? " shown" : ""}</small>
+              </label>
+              {members.map(r => <label className="macro-recipient" key={r.id}>
+                <input type="checkbox" aria-label={r.label} disabled={!!r.reason} checked={r.checked}
+                  onChange={e => mark([r], e.target.checked)}/>
+                <span className="ellipsis">{r.label}</span>
+                {r.reason ? <small>{r.reason}</small> : r.alias && <small className="ellipsis">{r.alias}</small>}
+              </label>)}
+            </section>;
+          })}
+          {!shown.length && <div className="hint">{review && !targets.length ? "No accounts selected" : "No matching accounts"}</div>}
+        </div>
+        <div className="macro-selection">
+          <span aria-live="polite">{targets.length} selected</span>
+          <label><input type="checkbox" checked={review} onChange={e => { setReview(e.target.checked); setQuery(""); }}/> Selected only</label>
+        </div>
+        <div className="hint">Check a group, then uncheck anyone to exclude.</div>
+      </div>
+    </fieldset>}
+    {error && <div role="alert" className="bad">{error}</div>}
+  </Modal>, document.body);
+}
+
 type FolderDialog =
   | { kind: "create" }
-  | { kind: "rename" | "copy" | "remove"; folder: MacroFolder };
+  | { kind: "rename" | "remove"; folder: MacroFolder };
 
 function FolderForm({ dialog, account, submit, close }: {
   dialog: FolderDialog;
@@ -630,28 +789,23 @@ function FolderForm({ dialog, account, submit, close }: {
   submit: (change: object, message: string) => Promise<boolean>;
   close: () => void;
 }) {
-  const { accounts, snap, nameOf } = useApp();
+  const { snap } = useApp();
   const folder = "folder" in dialog ? dialog.folder : null;
   const [name, setName] = useState(folder?.name ?? "");
-  const [target, setTarget] = useState(accounts.find(a => a.id !== account)?.id ?? 0);
-  const [keep, setKeep] = useState(false);
   const [busy, setBusy] = useState(false);
   const { kind } = dialog;
   const deleting = kind === "remove";
-  const copying = kind === "copy";
-  const destination = copying ? target : account;
   const normalized = name.trim().toLowerCase();
   const conflict = normalized === "unfiled" || snap?.macro_folders.some(f =>
-    f.account === destination && f.id !== folder?.id && f.name.toLowerCase() === normalized);
-  const blocked = busy || (!deleting && (!destination || !normalized || conflict));
-  const title = {create:"New folder", rename:"Rename folder", copy:"Copy folder", remove:"Remove folder"}[kind];
+    f.account === account && f.id !== folder?.id && f.name.toLowerCase() === normalized);
+  const blocked = busy || (!deleting && (!account || !normalized || conflict));
+  const title = {create:"New folder", rename:"Rename folder", remove:"Remove folder"}[kind];
   const save = async () => {
     if (blocked) return;
     setBusy(true);
     const data = {kind, id: folder?.id};
-    const change = deleting ? data : copying ? {...data, name, target, keep_enabled: keep} : {...data, name};
-    const message = {create:"Folder created.", rename:"Folder renamed.", remove:"Scripts kept in Unfiled.",
-      copy:"Copied to " + nameOf(accounts.find(a => a.id === target)?.username ?? "") + "."}[kind];
+    const change = deleting ? data : {...data, name};
+    const message = {create:"Folder created.", rename:"Folder renamed.", remove:"Scripts kept in Unfiled."}[kind];
     if (await submit(change, message)) close();
     else setBusy(false);
   };
@@ -662,21 +816,11 @@ function FolderForm({ dialog, account, submit, close }: {
     </Btn>
   </>}>
     {deleting ? <p>Remove <strong>{folder?.name}</strong>? Its profiles will move to Unfiled. Your files, running macros and launch settings will stay intact.</p> : <>
-      {copying && <Field label="Copy to account">
-        <select className="select" aria-label="Copy to account" value={target} onChange={e=>setTarget(Number(e.target.value))}>
-          {accounts.filter(a=>a.id!==account).map(a=><option key={a.id} value={a.id}>{nameOf(a.username)}</option>)}
-        </select>
-      </Field>}
       <Field label="Folder name" hint={conflict ? "Choose a different name on this account." : undefined}>
         <input autoFocus className="input" aria-label="Folder name" maxLength={48} value={name}
           placeholder="e.g. Window shortcuts" onChange={e=>setName(e.target.value)}
           onKeyDown={e=>{if(e.key==="Enter" && !e.nativeEvent.isComposing)void save()}}/>
       </Field>
-      {copying && <>
-        <p>Copy {folder?.scripts.length} {folder?.scripts.length === 1 ? "profile" : "profiles"}, including arguments, timers and game filters. Both accounts will use the same local files. You can edit each copy separately.</p>
-        <Toggle label="Keep enabled scripts on" checked={keep} onChange={setKeep}
-          hint={keep ? "Enabled copies can run on the next matching launch." : "All copies start disabled."}/>
-      </>}
     </>}
   </Modal>;
 }
@@ -724,6 +868,7 @@ export function Scripts() {
   };
   const runtime = data?.runtimes[0] || "";
   const folders = snap?.macro_folders.filter(f => f.account === id) ?? [];
+  const [applyFolder, setApplyFolder] = useState<MacroFolder | null>(null);
   const [folderDialog, setFolderDialog] = useState<FolderDialog | null>(null);
   const [newFolder, setNewFolder] = useState<number>();
   const changeFolder = async (change: object, message?: string) => {
@@ -857,7 +1002,7 @@ export function Scripts() {
           <div className="folder-empty">
             <FolderOpen/>
             <div><strong>{id ? "Organize your launch scripts" : "Add an account to get started"}</strong>
-              <div className="hint">{id ? "Create a folder for a set of macros, then copy it to another account." : "Add or import an account from Accounts."}</div>
+              <div className="hint">{id ? "Create a folder for a set of macros, then apply it to accounts or groups." : "Add or import an account from Accounts."}</div>
             </div>
           </div>
         )}
@@ -881,8 +1026,8 @@ export function Scripts() {
                   title="Applies to future launches. Running scripts keep running.">{allOn ? "Disable all" : "Enable all"}</Btn>}
                 <Btn icon title="Add script to folder" onClick={()=>addProfile(folder.id)}><Plus/></Btn>
                 <Btn icon title="Rename folder" onClick={()=>setFolderDialog({kind:"rename",folder})}><Pencil/></Btn>
-                <Btn icon disabled={!rows.length || accounts.length<2} title="Copy folder to another account"
-                  onClick={()=>setFolderDialog({kind:"copy",folder})}><Copy/></Btn>
+                <Btn icon disabled={!rows.length || accounts.length<2} title="Apply macro folder to accounts or groups"
+                  onClick={()=>setApplyFolder(folder)}><Copy/></Btn>
                 <Btn icon title="Remove folder and keep scripts" onClick={()=>setFolderDialog({kind:"remove",folder})}><Trash2/></Btn>
               </div>}
             </div>
@@ -892,6 +1037,7 @@ export function Scripts() {
             </div>}
           </section>;
         })}
+        {applyFolder && <ApplyMacroFolder initialFolder={applyFolder} close={()=>setApplyFolder(null)}/>}
         {folderDialog && createPortal(
           <FolderForm dialog={folderDialog} account={id} submit={changeFolder} close={()=>setFolderDialog(null)}/>,
           document.body,

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.16
+
+- Apply a macro folder to multiple accounts or whole groups. Uncheck exceptions, search by name or group and review the recipients before saving.
+- Right-click an account or a selection in Accounts to apply a folder directly.
+- Skip the source and existing folders with the same name. Validate all recipients before saving the batch.
+
 ## 0.5.15
 
 - Organize AutoHotkey profiles into collapsible folders per account. Move scripts, rename folders or remove a folder while keeping the scripts.

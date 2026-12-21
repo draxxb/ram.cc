@@ -53,20 +53,28 @@ pub enum FolderEdit {
     Collapse { id: u64, collapsed: bool },
     Move { script: u64, folder: Option<u64> },
     Enable { id: u64, enabled: bool },
-    Copy { id: u64, target: AccountId, name: String, keep_enabled: bool },
+    Copy { id: u64, targets: Vec<AccountId>, name: String, keep_enabled: bool },
 }
 
-fn folder_name(store: &Store, account: AccountId, name: String, except: Option<u64>) -> Result<String, String> {
+fn validate_folder_name(name: String) -> Result<String, String> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 48 || name.chars().any(char::is_control) {
         return Err("Use a folder name between 1 and 48 characters.".into());
     }
-    if name.eq_ignore_ascii_case("Unfiled") || store.macro_folders.iter().any(|f| {
+    if name.eq_ignore_ascii_case("Unfiled") {
+        return Err("Unfiled is reserved. Choose another folder name.".into());
+    }
+    Ok(name.to_owned())
+}
+
+fn folder_name(store: &Store, account: AccountId, name: String, except: Option<u64>) -> Result<String, String> {
+    let name = validate_folder_name(name)?;
+    if store.macro_folders.iter().any(|f| {
         f.account == account && Some(f.id) != except && f.name.to_lowercase() == name.to_lowercase()
     }) {
         return Err("Choose a different folder name for this account.".into());
     }
-    Ok(name.to_owned())
+    Ok(name)
 }
 
 fn folder_index(store: &Store, account: AccountId, id: u64) -> Result<usize, String> {
@@ -123,27 +131,38 @@ fn edit_folder(store: &mut Store, account: AccountId, change: FolderEdit) -> Res
                 }
             }
         }
-        FolderEdit::Copy { id, target, name, keep_enabled } => {
-            if account == target || store.account(target).is_none() {
-                return Err("Choose another account.".into());
+        FolderEdit::Copy { id, targets, name, keep_enabled } => {
+            // Validate the exact recipients before allocating any IDs. Group and search
+            // selections are resolved in the UI so excluded accounts cannot be added back.
+            let recipients: std::collections::HashSet<_> = targets.iter().copied().collect();
+            if targets.is_empty() || recipients.len() != targets.len() || recipients.contains(&account)
+                || store.accounts.iter().filter(|a| recipients.contains(&a.id)).count() != targets.len()
+            {
+                return Err("Check the selected accounts and try again.".into());
             }
-            let name = folder_name(store, target, name, None)?;
+            let name = validate_folder_name(name)?;
+            let normalized = name.to_lowercase();
+            if store.macro_folders.iter().any(|f| recipients.contains(&f.account) && f.name.to_lowercase() == normalized) {
+                return Err("A selected account already has this folder. Change the name or exclude that account.".into());
+            }
             let members = &store.macro_folders[folder_index(store, account, id)?].scripts;
             let copies: Vec<_> = store.scripts.iter()
                 .filter(|p| p.account == account && members.contains(&p.id)).cloned().collect();
             if copies.is_empty() || copies.len() != members.len() {
                 return Err("Check this folder’s scripts before copying.".into());
             }
-            let id = store.alloc_id();
-            let mut scripts = Vec::with_capacity(copies.len());
-            for mut p in copies {
-                p.id = store.alloc_id();
-                p.account = target;
-                p.enabled &= keep_enabled;
-                scripts.push(p.id);
-                store.scripts.push(p);
+            for target in targets {
+                let id = store.alloc_id();
+                let mut scripts = Vec::with_capacity(copies.len());
+                for mut p in copies.iter().cloned() {
+                    p.id = store.alloc_id();
+                    p.account = target;
+                    p.enabled &= keep_enabled;
+                    scripts.push(p.id);
+                    store.scripts.push(p);
+                }
+                store.macro_folders.push(MacroFolder { id, name: name.clone(), account: target, scripts, collapsed: false });
             }
-            store.macro_folders.push(MacroFolder { id, name, account: target, scripts, collapsed: false });
         }
     }
     Ok(())
@@ -648,11 +667,61 @@ mod tests {
     }
 
     #[test]
+    fn bulk_copy_excludes_unchecked_members_and_preserves_switches() {
+        let mut s = folder_store();
+        for id in [4, 5, 6] {
+            s.accounts.push(ram_core::model::Account { id, group: "Main".into(), ..Default::default() });
+        }
+        let mut off = profile();
+        off.id = 8;
+        off.enabled = false;
+        s.scripts.push(off);
+        edit_folder(&mut s, 2, FolderEdit::Create { name: "Tools".into() }).unwrap();
+        for id in [7, 8] {
+            assign_folder(&mut s, 2, id, Some(20)).unwrap();
+        }
+        let request = serde_json::from_str::<FolderEdit>(
+            r#"{"kind":"copy","id":20,"name":"Tools","targets":[3,4,6],"keep_enabled":true}"#
+        ).unwrap();
+        edit_folder(&mut s, 2, request).unwrap();
+        assert_eq!(s.macro_folders.len(), 4);
+        assert_eq!(s.scripts.len(), 8);
+        assert!(!s.scripts.iter().any(|p| p.account == 5));
+        let mut ids = std::collections::HashSet::new();
+        for (f, a) in s.macro_folders.iter().zip([2, 3, 4, 6]) {
+            assert_eq!(f.account, a);
+            assert!(ids.insert(f.id));
+            assert_eq!(f.scripts.len(), 2);
+            for (&pid, on) in f.scripts.iter().zip([true, false]) {
+                assert!(ids.insert(pid));
+                let p = s.scripts.iter().find(|p| p.id == pid).unwrap();
+                assert_eq!((p.account, p.enabled), (a, on));
+            }
+        }
+    }
+
+    #[test]
+    fn bulk_copy_is_atomic_on_conflict_or_invalid_selection() {
+        let mut s = folder_store();
+        s.accounts.push(ram_core::model::Account { id: 4, ..Default::default() });
+        for account in [2, 4] {
+            edit_folder(&mut s, account, FolderEdit::Create { name: "Tools".into() }).unwrap();
+        }
+        assign_folder(&mut s, 2, 7, Some(20)).unwrap();
+        let before = serde_json::to_value(&s).unwrap();
+        for targets in [vec![], vec![3, 3], vec![3, 2], vec![3, 99], vec![3, 4]] {
+            let change = FolderEdit::Copy { id: 20, targets, name: " tools ".into(), keep_enabled: false };
+            assert!(edit_folder(&mut s, 2, change).is_err());
+            assert_eq!(serde_json::to_value(&s).unwrap(), before);
+        }
+    }
+
+    #[test]
     fn folder_copies_have_independent_ids_and_switches() {
         let mut s = folder_store();
         edit_folder(&mut s, 2, FolderEdit::Create { name: "Group".into() }).unwrap();
         assign_folder(&mut s, 2, 7, Some(20)).unwrap();
-        let copy = |keep_enabled| FolderEdit::Copy { id: 20, target: 3, name: "Group".into(), keep_enabled };
+        let copy = |keep_enabled| FolderEdit::Copy { id: 20, targets: vec![3], name: "Group".into(), keep_enabled };
         edit_folder(&mut s, 2, copy(false)).unwrap();
         assert!(edit_folder(&mut s, 2, copy(true)).is_err());
         let id = s.macro_folders[1].id;

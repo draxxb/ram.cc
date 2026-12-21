@@ -87,7 +87,11 @@ Open **AHK scripts**, choose an account and select **New folder**. Use the folde
 
 **Enable all** and **Disable all** change saved launch settings for the folder. Use **Review scripts before launch** to select or skip a whole folder just once. Only enabled profiles matching the launch are offered.
 
-Use the folder’s copy button to reuse it on another account. Copies share the same local files but have independent settings. They start disabled unless you choose **Keep enabled scripts on**. Check arguments for account-specific values before enabling copies.
+### Apply a macro folder
+
+Use the copy icon beside a nonempty folder in **AHK scripts**, or right-click an account and choose **Apply macro folder**. Right-clicking a selected row keeps the other selected accounts checked. Pick a source folder, then check individual accounts or a group. Uncheck anyone to exclude. Search narrows group selection to matching rows. Use **Selected only** to review everyone before applying.
+
+The source and accounts that already have the destination folder name are skipped. Change the destination name to make a separate copy. This is a one-time copy, so adding another group member later leaves their scripts unchanged. Copies share the same local files but have independent settings. They start disabled unless you choose **Keep enabled scripts on**. Check arguments for account-specific values before enabling copies.
 
 On AHK scripts, select an account and switch on Stop all macros when this account closes to override individual exit preferences for its linked Roblox window. Stop account ends current and pending jobs for that account. Cancel queued only affects that account’s pending jobs. Stop all ends every managed job across accounts. These actions leave separately started scripts alone.
 

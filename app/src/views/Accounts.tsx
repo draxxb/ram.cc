@@ -7,7 +7,7 @@ import { UsernameInput } from "./UsernameInput";
 import { GroupHeader, groupOrder, sortRows, useGroupDrag } from "./Groups";
 import type { GroupLayout } from "../api";
 import { Recent } from "./Recent";
-import { AccountScripts, Welcome, Review, type Request } from "./Glass";
+import { AccountScripts, ApplyMacroFolder, Welcome, Review, type Request } from "./Glass";
 import { Check, Pause, Coins, Sun, Power, Palette, SlidersHorizontal, Gamepad2, History, Heart, Keyboard, Bookmark, Plus, Download, RefreshCw, Trash2, Globe, KeyRound, Star, Crown, Play, Search, Gauge, Copy, ClipboardPaste, FolderInput, ArrowDownAZ, CookingPot } from "lucide-react";
 import { api, ago, signInLabel, type Account, type Game } from "../api";
 import { Avatar, Btn, Field, Modal, StatusBadge, Toggle, tone } from "../components";
@@ -55,6 +55,7 @@ function usePlaceInfo(placeId: string): { state: "idle" | "loading" | "ok" | "un
 type Dialog =
   | null | { kind: "add" } | { kind: "import" }
   | { kind: "copyCookie"; id: number; what: "cookie" | "password" | "userpass" } | { kind: "remove"; ids: number[] } | { kind: "removeCookie"; id: number }
+  | { kind: "applyFolder"; ids: number[] }
   | { kind: "newGroup"; ids: number[] };
 
 interface DragState { ids: number[]; startX: number; startY: number; active: boolean; over: number | null; after: boolean; }
@@ -417,6 +418,8 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
       { label: "Open Browser", icon: <Globe />, disabled: !a, onClick: () => a && openBrowser(a.id) },
       { label: n > 1 ? `Check sign-in (${n})` : "Check sign-in", icon: <RefreshCw />, onClick: () => check(ids) },
       { sep: true },
+      { label: "Apply macro folder", icon: <Keyboard />, hint: n > 1 ? String(n) : undefined,
+        onClick: () => setDialog({ kind: "applyFolder", ids }) },
       { label:"HUD readings",icon:<SlidersHorizontal/>,sub:[
         readSwitch("Lives","lives",<Heart/>),
         readSwitch("Days","days",<Sun/>),
@@ -609,6 +612,8 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
         </div>
       </Modal>}
       {review && <Review request={review} close={()=>setReview(null)}/>}
+      {dialog?.kind === "applyFolder" && <ApplyMacroFolder initialTargets={dialog.ids}
+        close={() => setDialog(null)} manage={() => { setDialog(null); go("scripts"); }}/>}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.ids)} onClose={() => setMenu(null)} />}
       {dialog?.kind === "add" && <AddAccountDialog onClose={() => setDialog(null)} onImport={() => setDialog({ kind: "import" })} />}
       {dialog?.kind === "import" && <ImportDialog onClose={() => setDialog(null)} />}
