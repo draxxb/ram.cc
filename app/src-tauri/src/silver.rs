@@ -93,6 +93,9 @@ impl Crop<'_> {
             // five pixels wide and shifts the stem one column to the right.
             (1, [14, 126, 14, 14, 14, 14, 14, 14, 127, 127]),
             (5, [62, 62, 48, 48, 62, 6, 3, 6, 126, 60]),
+            // The leading six-pixel 5 has a full cap and a short lower stem.
+            // Its lower left edge can brighten by one pixel against scenery.
+            (5, [127, 127, 96, 96, 126, 3, 3, 3, 126, 60]),
             (6, [30, 63, 96, 96, 127, 99, 97, 99, 63, 30]),
             (1, [28, 60, 28, 28, 28, 28, 28, 28, 127, 127]),
             (2, [28, 126, 6, 6, 6, 12, 28, 56, 127, 127]),
@@ -261,6 +264,35 @@ mod tests {
                 .amount(10, 0, 20),
                 Some(amount)
             );
+        }
+    }
+    #[test]
+    fn leading_five_under_changing_light() {
+        for edge in [3, 35] {
+            for seven in [8, 24] {
+                let mut bytes = vec![0u8; 100 * 24 * 4];
+                let mut paint = |x: usize, y: usize, w: usize, rows: &[u8]| {
+                    for (j, &row) in rows.iter().enumerate() {
+                        for i in 0..w {
+                            if row & (1 << (w - 1 - i)) != 0 {
+                                let start = 4 * ((y + j) * 100 + x + i);
+                                bytes[start..start + 4].fill(255);
+                            }
+                        }
+                    }
+                };
+                paint(36, 5, 6, &[63, 63, 48, 48, 62, 3, 3, edge, 62, 28]);
+                paint(44, 13, 3, &[7, 7, 3, 2, 4]);
+                paint(48, 5, 7, &[127, 127, 6, 4, 12, 12, seven, 24, 24, 24]);
+                paint(56, 5, 7, &DIGITS[0]);
+                paint(64, 5, 7, &DIGITS[4]);
+                let frame = Crop {
+                    w: 100,
+                    h: 24,
+                    b: &bytes,
+                };
+                assert_eq!(frame.amount(10, 0, 20), Some(5704));
+            }
         }
     }
     #[test]

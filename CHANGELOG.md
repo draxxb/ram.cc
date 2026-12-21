@@ -2,6 +2,7 @@
 
 ## ram.cc · 2026-12-21
 
+- Fixed missed Menu and Play balances when a leading 5 changes with lighting. Menu checks the coin first and confirms counters separately. Play saves confirmed silver while other counters finish loading.
 - Added translucent key-tab cooldowns with progress lines and paired M1/M2 values. Fixed Snowglobe Chair recognition and existing unedited labels. Added duplicate scale detection and separated overlapping spell ranges.
 - Separated mana sampling from UI timers, rejected dark red cast guides, and added measured sample and draw timings to the Mana page.
 - Fixed empty mana reading as 2%, moved the live percentage above the bar, reused capture buffers and shortened the sampling interval. Added checks for wrapped move names, missing bars and low mana.

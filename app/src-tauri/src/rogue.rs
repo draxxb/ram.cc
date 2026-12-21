@@ -235,6 +235,7 @@ pub struct Budget {
     next_background: i64,
     preview: Option<(i64, Sample)>,
     zero_since: Option<i64>,
+    silver_candidate: Option<(i64, u32)>,
     attempts: u8,
     next: i64,
     stopped: bool,
@@ -274,6 +275,28 @@ impl Budget {
             silver: v.silver.or(old.silver),
         }
         .any()
+    }
+    // A missing digit is not a conflicting balance. A new value, game join,
+    // or start screen invalidates the previous candidate immediately.
+    fn confirm_balance(
+        &mut self,
+        t: i64,
+        value: Option<Sample>,
+        mut pair: Option<Sample>,
+    ) -> Option<Sample> {
+        if let Some(amount) = value.and_then(|v| v.silver) {
+            if self.collected.silver != Some(amount) {
+                self.collected.silver = None;
+            }
+            if self
+                .silver_candidate
+                .is_some_and(|(at, old)| old == amount && (0..=6).contains(&(t - at)))
+            {
+                pair.get_or_insert_with(Sample::default).silver = Some(amount);
+            }
+            self.silver_candidate = Some((t, amount));
+        }
+        pair
     }
     // A zero can be the initial loading balance. Only commit it if it
     // survives a second check after the other HUD fields have appeared.
@@ -496,14 +519,15 @@ impl Sample {
 }
 fn capture(key: ProcKey, flags: HudReads) -> Option<Sample> {
     let mut v = Sample::default();
+    // The balance disappears immediately when the menu takes over.
+    if flags.silver {
+        v.silver = ram_win::hud::silver(key, crate::silver::read)
+    }
     if flags.lives || flags.days {
         if let Some((l, d)) = ram_win::hud::sample(key, |w, b| read_enabled(w, b, flags)) {
             v.lives = flags.lives.then_some(l);
             v.days = flags.days.then_some(d);
         }
-    }
-    if flags.silver {
-        v.silver = ram_win::hud::silver(key, crate::silver::read)
     }
     v.any()
 }
@@ -774,10 +798,12 @@ fn tick_window(app: &AppHandle, key: ProcKey, background: bool) {
     // A confirmed life/day pair must never cancel retries for missing silver.
     let play = phase == PlayPhase::Loading;
     let confirmed = if once || play {
-        w.hud.settle(t, value, confirmed)
+        let pair = w.hud.confirm_balance(t, value, confirmed);
+        w.hud.settle(t, value, pair)
     } else {
         confirmed
     };
+    let previous = w.hud.collected;
     let ok = if once || play {
         w.hud.add_pair(confirmed, flags)
     } else {
@@ -785,6 +811,9 @@ fn tick_window(app: &AppHandle, key: ProcKey, background: bool) {
     };
     w.hud.record(t, once, value.is_some(), ok, interval);
     let collected = w.hud.collected;
+    if !ok && play && value.and_then(|v| v.silver).is_some() && collected.silver.is_none() {
+        w.hud.next = t + 2;
+    }
     if !ok && (once || play) {
         w.hud.tracker.due = 0;
     }
@@ -806,10 +835,26 @@ fn tick_window(app: &AppHandle, key: ProcKey, background: bool) {
     let status = msg.to_owned();
     s.hud.active = Some(id);
     s.hud.status = status;
-    if play && !ok {
-        return;
-    }
-    if let Some(pair) = if play { collected.any() } else { confirmed } {
+    // Publish each newly confirmed field without waiting for unrelated HUD
+    // elements. Do not rewrite the store on every repeated partial frame.
+    let publish = if play && !ok {
+        let mut delta = confirmed.unwrap_or_default();
+        if delta.silver == previous.silver {
+            delta.silver = None;
+        }
+        if delta.lives == previous.lives {
+            delta.lives = None;
+        }
+        if delta.days == previous.days {
+            delta.days = None;
+        }
+        delta.any()
+    } else if play {
+        collected.any()
+    } else {
+        confirmed
+    };
+    if let Some(pair) = publish {
         if let Some(a) = s.store.account_mut(id) {
             let mut r = pair.reading(
                 t,
@@ -997,6 +1042,30 @@ mod tests {
         assert_eq!(b.collected, Sample::default());
         b.sync_join(4, t + 31);
         assert_eq!(b.phase, PlayPhase::Loading);
+    }
+    #[test]
+    fn silver_survives_a_single_unreadable_frame_but_not_a_transition() {
+        let amount = |v| {
+            Some(Sample {
+                silver: Some(v),
+                ..Default::default()
+            })
+        };
+        let mut b = Budget::default();
+        b.enter_start(1);
+        b.leave_start(4);
+        assert_eq!(b.confirm_balance(7, amount(5704), None), None);
+        assert_eq!(b.confirm_balance(9, None, None), None);
+        let pair = b.confirm_balance(11, amount(5704), None);
+        assert_eq!(pair, amount(5704));
+        assert!(!b.add_pair(pair, HudReads::default()));
+        assert_eq!(b.confirm_balance(13, amount(5705), None), None);
+        assert_eq!(b.collected.silver, None);
+        assert_eq!(b.confirm_balance(15, amount(5704), None), None);
+        b.enter_start(16);
+        b.leave_start(17);
+        assert_eq!(b.confirm_balance(20, amount(5704), None), None);
+        assert_eq!(b.confirm_balance(29, amount(5704), None), None);
     }
     #[test]
     fn menu_to_play_ignores_temporary_zero() {
@@ -1208,6 +1277,32 @@ fn quick_pair(key: ProcKey, flags: HudReads) -> Option<Sample> {
     std::thread::sleep(std::time::Duration::from_millis(7));
     a.paired(capture(key, flags)?)
 }
+fn menu_samples(mut next: impl FnMut() -> Option<Sample>, flags: HudReads) -> Option<Sample> {
+    let mut previous = Sample::default();
+    let mut result = Sample::default();
+    for _ in 0..4 {
+        let Some(v) = next() else { continue };
+        // The coin and center cells may disappear on different frames.
+        // A missing field carries no vote. A conflict cancels that field's pair.
+        let pair = v.paired(previous).unwrap_or_default();
+        if v.silver.is_some() {
+            result.silver = pair.silver;
+            previous.silver = v.silver;
+        }
+        if v.days.is_some() {
+            result.days = pair.days;
+            previous.days = v.days;
+        }
+        if v.lives.is_some() {
+            result.lives = pair.lives;
+            previous.lives = v.lives;
+        }
+        if result.complete(flags) {
+            break;
+        }
+    }
+    result.any()
+}
 fn on_close_signal(app: &AppHandle, key: ProcKey, signal: Signal) {
     let shared = app.state::<Shared>();
     let (expected, flags, joins) = {
@@ -1241,7 +1336,17 @@ fn on_close_signal(app: &AppHandle, key: ProcKey, signal: Signal) {
         let menu = signal == Signal::MenuClick;
         let visible = (hover || menu) && ram_win::hud::menu_button(key);
         let fresh = if visible || menu {
-            quick_pair(key, flags)
+            let mut first = true;
+            menu_samples(
+                || {
+                    if !first {
+                        std::thread::sleep(std::time::Duration::from_millis(7));
+                    }
+                    first = false;
+                    capture(key, flags)
+                },
+                flags,
+            )
         } else {
             None
         };
@@ -1401,6 +1506,36 @@ pub fn commit_exit(s: &mut AppState, w: &mut crate::cmd_diag::Watch, t: i64) -> 
 #[cfg(test)]
 mod close_tests {
     use super::*;
+    #[test]
+    fn menu_confirms_silver_despite_a_gap_and_rejects_a_conflict() {
+        let balance = Some(Sample {
+            silver: Some(5704),
+            ..Default::default()
+        });
+        let hud = Some(Sample {
+            days: Some(14),
+            lives: Some(2),
+            ..Default::default()
+        });
+        let other = Some(Sample {
+            silver: Some(5954),
+            ..Default::default()
+        });
+        let mut frames = [balance, hud, balance, hud].into_iter();
+        assert_eq!(
+            menu_samples(|| frames.next().flatten(), HudReads::default()),
+            Some(Sample {
+                days: Some(14),
+                lives: Some(2),
+                silver: Some(5704)
+            })
+        );
+        let mut frames = [balance, None, other, None].into_iter();
+        assert_eq!(
+            menu_samples(|| frames.next().flatten(), HudReads::default()),
+            None
+        );
+    }
     #[test]
     fn silver_requires_matching_samples_and_keeps_its_own_timestamp() {
         let a = Sample {
