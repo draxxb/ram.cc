@@ -3,6 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { Counters, lifeColor } from "./Rogue";
+import { UsernameInput } from "./UsernameInput";
+import { GroupHeader, groupOrder, sortRows, useGroupDrag } from "./Groups";
+import type { GroupLayout } from "../api";
 import { Recent } from "./Recent";
 import { AccountScripts, Welcome, Review, type Request } from "./Glass";
 import { Pause, Coins, Sun, Power, Palette, SlidersHorizontal, Gamepad2, History, Heart, Keyboard, Bookmark, Plus, Download, RefreshCw, Trash2, Globe, KeyRound, Star, Crown, Play, UserPlus, Search, Gauge, Copy, ClipboardPaste, FolderInput, ArrowDownAZ, CookingPot } from "lucide-react";
@@ -102,16 +105,43 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
     }
     return counts;
   }, [accounts]);
-  const groups = useMemo(() => Array.from(groupCounts.keys()).sort((x, y) => x.localeCompare(y)), [groupCounts]);
-  const visible = useMemo(() => {
-    const search = q.toLowerCase();
-    return !group && !search ? accounts : accounts.filter(a => (!group || a.group === group) && matches(a, search));
-  }, [accounts, q, group]);
+  const layout = useMemo(() => groupOrder(accounts.map(a => a.group), snap?.settings.group_layout ?? []),
+    [accounts, snap?.settings.group_layout]);
+  const groups = useMemo(() => layout.map(item => item.name).filter(Boolean), [layout]);
+  const filterGroup = groupCounts.has(group) ? group : "";
+  const [foldedMatches, setFoldedMatches] = useState<string[]>([]);
+  useEffect(() => setFoldedMatches([]), [q]);
   const grouped = useMemo(() => {
-    const m = new Map<string, Account[]>();
-    for (const a of visible) { const k = a.group || ""; if (!m.has(k)) m.set(k, []); m.get(k)!.push(a); }
-    return [...m.entries()].sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)));
-  }, [visible]);
+    const byName = new Map<string, Account[]>();
+    const search = q.trim().toLowerCase();
+    for (const a of accounts) {
+      if ((filterGroup && a.group !== filterGroup) || !matches(a,search)) continue;
+      const rows = byName.get(a.group);
+      if (rows) rows.push(a); else byName.set(a.group,[a]);
+    }
+    return layout.flatMap(item => {
+      const rows = byName.get(item.name);
+      if (!rows) return [];
+      const collapsed = search ? foldedMatches.includes(item.name) : item.collapsed;
+      return [{ item: {...item,collapsed}, list:sortRows(rows,item) }];
+    });
+  }, [accounts, layout, q, filterGroup, foldedMatches]);
+  const visible = useMemo(() => grouped.flatMap(({item,list}) => item.collapsed ? [] : list), [grouped]);
+  const saveLayout = (next: GroupLayout[]) => {
+    void saveSettings({group_layout:next}).catch(e => toast(String(e),"bad"));
+  };
+  const { grip, drop } = useGroupDrag(layout, saveLayout);
+  const changeGroup = (name:string, patch: Partial<GroupLayout>) => {
+    if (patch.collapsed) {
+      const members = new Set(accounts.filter(a=>a.group===name).map(a=>a.id));
+      setSelected(selected.filter(id=>!members.has(id)));
+    }
+    if (q.trim() && patch.collapsed != null) {
+      setFoldedMatches(names => patch.collapsed ? [...names,name] : names.filter(n=>n!==name));
+      return;
+    }
+    saveLayout(layout.map(g => g.name===name ? {...g,...patch} : g));
+  };
   const one = selected.length === 1 ? accounts.find((a) => a.id === selected[0]) ?? null : null;
   const vaultUnlocked = !!snap?.vault.unlocked;
   const vaultConfigured = !!snap?.vault.configured;
@@ -222,14 +252,17 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
   const setGroupOf = async (ids: number[], g: string) => {
     try { for (const id of ids) await api.updateAccount({ id, group: g }); await refresh(); } catch (e) { toast(String(e), "bad"); }
   };
-  const sortAlpha = async () => {
-    const ids = [...accounts].sort((a, b) => a.username.localeCompare(b.username, undefined, { sensitivity: "base" })).map((a) => a.id);
-    try { await api.reorderAccounts(ids); await refresh(); toast("Sorted by username."); } catch (e) { toast(String(e), "bad"); }
-  };
+  const sortAlpha = () => saveLayout(layout.map(g=>({...g,sort:"username",descending:false})));
 
   // ---- drag to reorder -----------------------------------------------------
   const applyDrop = async (d: DragState) => {
     if (d.over == null || d.ids.includes(d.over)) return;
+    const destination = accounts.find(a=>a.id===d.over)?.group;
+    if (layout.some(g=>g.name===destination && g.sort!=="manual") &&
+        accounts.every(a=>!d.ids.includes(a.id) || a.group===destination)) {
+      toast("Choose Manual in this group before dragging account rows.", "warn");
+      return;
+    }
     const order = accounts.map((a) => a.id);
     const moving = order.filter((id) => d.ids.includes(id));
     const rest = order.filter((id) => !d.ids.includes(id));
@@ -389,7 +422,7 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
           <input className="input grow" style={{ paddingLeft: 32 }} placeholder="Filter accounts…" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         {groups.length > 0 && (
-          <select className="select" value={group} onChange={(e) => setGroup(e.target.value)}>
+          <select className="select" value={filterGroup} onChange={(e) => setGroup(e.target.value)}>
             <option value="">All groups ({accounts.length})</option>
             {groups.map((g) => <option key={g} value={g}>{g} ({groupCounts.get(g)})</option>)}
           </select>
@@ -415,23 +448,18 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
         </div>
         {accounts.length === 0 ? (
           <div className="empty"><div><b>Your game is selected.</b><p>Add or import an account to join.</p><Btn kind="primary" onClick={()=>setDialog({kind:"add"})}><Plus/>Add account</Btn></div></div>
-        ) : visible.length === 0 ? (
+        ) : grouped.length === 0 ? (
           <div className="empty"><div>No accounts match.</div></div>
-        ) : grouped.map(([g, list]) => {
+        ) : grouped.map(({item, list}) => {
+          const g = item.name;
           const gIds = list.filter((a) => includeMain || !a.is_main).map((a) => a.id);
           const gOn = gIds.length > 0 && gIds.every((id) => selectedIds.has(id));
           return (
-            <div key={g || "__none"}>
-              {(groups.length > 0) && (
-                <div className="group-h">
-                  <label className="check" title={gOn ? "Deselect this group" : "Select this group"}>
-                    <input type="checkbox" checked={gOn} onChange={() => toggleGroup(list)} />
-                    <span className="box" />
-                  </label>
-                  {g || "No group"} <span className="count">{list.length}</span>
-                </div>
-              )}
-              {list.map((a) => {
+            <div key={g} data-section={g} className={`group-block ${drop?.from===g?"group-moving":""} ${drop?.to===g ? (drop.after?"group-after":"group-before"):""}`}>
+              <GroupHeader layout={item} count={list.length} label={g || (groups.length ? "No group" : "All accounts")}
+                checked={gOn} partial={!gOn && gIds.some(id=>selectedIds.has(id))} toggle={()=>toggleGroup(list)}
+                change={patch=>changeGroup(g,patch)} grip={layout.length>1 && !q && !filterGroup ? grip(g) : undefined}/>
+              {!item.collapsed && list.map((a) => {
                 const ls = launchStatus[a.id];
                 const sub = subtitle(a, hide, ls);
                 const on = selectedIds.has(a.id);
@@ -500,7 +528,7 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
             <Btn onClick={()=>setScripts(true)}><Keyboard/>AHK</Btn>
           </div>
           <div className="command-row">
-            <input className="input" aria-label="Username to follow" placeholder="Username to follow" value={follow} onChange={e=>setFollow(e.target.value)} onKeyDown={e=>e.key==="Enter"&&doFollow()}/>
+            <UsernameInput value={follow} change={setFollow} submit={doFollow}/>
             <Btn onClick={doFollow} disabled={!selected.length||!follow.trim()}><UserPlus/>Follow</Btn>
           </div>
         </section>

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2
+
+- Sort accounts inside each group by lives, silver, days, username, Robux or last use. Toggle the direction or return to manual order.
+- Collapse groups and drag their handles to rearrange them. Group order, sorting and collapsed sections are saved locally.
+- Added public Roblox username suggestions to Follow. Choose a spelling with a click or the arrow keys and Enter.
+
 ## 0.5.1
 
 - Added the ram.cc creator credit to Settings and the project README.

@@ -57,7 +57,11 @@ export interface ScriptProfile {
   id:number; account:number; label:string; path:string; runtime:string; enabled:boolean; delay:number;
   wait_game:boolean; stop_exit:boolean; minutes:number; place:string; arguments:string[]; fingerprint?:string;
 }
+export type GroupSort = "manual" | "username" | "lives" | "days" | "silver" | "robux" | "last_used";
+export interface GroupLayout { name: string; collapsed: boolean; sort: GroupSort; descending: boolean }
+
 export interface Settings {
+  group_layout: GroupLayout[];
   saved_place:string;
   max_recent:number;
   saved_follow:string;
@@ -241,6 +245,7 @@ export const api = {
   refreshAvatars: (force = false) => invoke<void>("refresh_avatars", { force }),
   placeInfo: (placeId: number) => invoke<Game | null>("place_info", { placeId }),
   launch: (ids: number[], placeId: number, jobId: string | null, scripts:number[]) => invoke<void>("launch", { ids, placeId, jobId, scripts }),
+  usernameSuggestions: (name:string,search:boolean) => invoke<string[]>("username_suggestions",{name,search}),
   follow: (ids: number[], username: string, scripts:number[]) => invoke<void>("follow", { ids, username, scripts }),
 
   openBrowser: (id: number) => invoke<string>("open_browser", { id }),

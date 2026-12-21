@@ -20,6 +20,7 @@ mod rogue;
 mod silver;
 mod transfer;
 mod window_size;
+mod follow_names;
 
 use state::{AppState, Shared};
 use std::sync::Mutex;
@@ -82,6 +83,7 @@ pub fn run() {
             cmd_launch::place_info,
             cmd_launch::launch,
             cmd_launch::follow,
+            follow_names::username_suggestions,
             cmd_add::add_by_cookie,
             cmd_add::add_many,
             cmd_add::signin_start,

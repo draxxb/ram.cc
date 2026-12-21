@@ -17,6 +17,14 @@ Settings → Life colors controls account row tints. The default opacity is 12% 
 * Liquid Glass adds transparency controls to the sidebar. Select Clear glass to see through the window. Frosted glass and Windows Acrylic depend on Windows graphics settings.
 * Player mods → Player Rollback opens the separate unsigned tool. Its build selection applies to every account using those Windows links. See its Readme.txt for restoration steps.
 
+## Account groups
+
+Click a group name to collapse or expand it. Drag the dotted grip to place the group before or after another group, or focus the grip and press ↑ or ↓. Clear any search or group filter to move entire groups. Group order and preferences are saved automatically.
+
+Use the menu on each header to sort its accounts. The arrow reverses direction. Unknown readings and disabled counters go last. Choose Manual to get back to your own account order. Searching temporarily opens matching groups.
+
+Type at least three characters in Follow. After a short pause, ram.cc checks the entered username and likely spelling corrections with Roblox’s public username lookup. Use the magnifying glass for broader public search. Roblox may limit how often this is available. Choose a suggestion with a click or the arrow keys and Enter, then press Follow. No account cookies accompany the lookup. The account filter stays local.
+
 ## Skybox
 
 In **Player mods → Skybox**, select Daybreak, Ember, Aurora or Starlight and click Apply. Or use **Choose image** for a full 360° panorama in 2:1 PNG or JPEG format, up to 8192 × 4096 pixels and 24 MB. The app processes it locally. The six outdoor textures are shared by every account using the player installation. Restart Roblox after a change. Experiences that load their own sky may ignore the replacement.

@@ -589,9 +589,19 @@ fn yes() -> bool {
     true
 }
 
+/// Presentation preferences only. Account membership and manual order stay intact.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GroupLayout {
+    pub name: String,
+    pub collapsed: bool,
+    pub sort: String,
+    pub descending: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    pub group_layout: Vec<GroupLayout>,
     pub saved_place: String,
     pub max_recent: usize,
     pub saved_follow: String,
@@ -637,6 +647,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
+            group_layout: Vec::new(),
             theme: ThemeKind::Glass,
               saved_place: ROGUE_LINEAGE_PLACE_ID.to_string(),
               max_recent: 12,
