@@ -1056,7 +1056,7 @@ export function Assist({
                             checked={r.stayForDays !== false}
                             onChange={(stayForDays) => change({stayForDays})}
                           />
-                          <p>Start on Play facing Xenyari. Choose each creature yourself. Leave the pointer unlocked while ram.cc checks payment and opens inventory with the backtick key.</p>
+                          <p>Start on Play facing Xenyari. Choose each creature yourself. Keep the pointer unlocked. After payment, ram.cc checks the receipt and tries the centered Bye up to three times before reading inventory.</p>
                         </div>
                         <div className="row assist-wrap">
                           <Btn disabled={!pid || locked} onClick={()=>action("inspectNpc")}><ScanLine/> Check NPC &amp; shield</Btn>

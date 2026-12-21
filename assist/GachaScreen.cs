@@ -182,9 +182,9 @@ static class GachaScreen {
         return Normalize(body)=="xenyarifinishedwithyourstudyingits250silverforanewscroll" &&
             Normalize(pay)=="illpay" && Normalize(bye)=="bye";
     }
-    static string ReadLabel(Bitmap b,Rectangle crop){
+    static string ReadLabel(Bitmap b,Rectangle crop,int scale=3){
         using(var region=b.Clone(crop,System.Drawing.Imaging.PixelFormat.Format32bppRgb))
-            return Scanner.Text(region,3);
+            return Scanner.Text(region,scale);
     }
     public static bool Offer(Bitmap b){
         if(b.Width!=480||b.Height!=144)return false;
@@ -199,27 +199,48 @@ static class GachaScreen {
     }
     public static bool Receipt(Bitmap b){
         if(b.Width!=480||b.Height!=144||!SameReceipt(b,b))return false;
-        return IsReceipt(ReadLabel(b,new Rectangle(7,4,466,96)),
-            ReadLabel(b,new Rectangle(210,110,60,30)));
+        // Windows OCR can skip a short centered word at a single scale.
+        // Always require both the delivery message and the centered Bye.
+        var message=new Rectangle(7,4,466,96);
+        string body=ReadLabel(b,message);
+        if(!IsReceipt(body,"Bye")){
+            body=ReadLabel(b,message,4);
+            if(!IsReceipt(body,"Bye"))return false;
+        }
+        return IsReceipt(body,ReadLabel(b,new Rectangle(210,110,60,30)))||
+            IsReceipt(body,ReadLabel(b,new Rectangle(190,110,100,30),4));
     }
     static readonly Rectangle[] OfferLabels={
         new Rectangle(12,9,420,46),new Rectangle(83,116,66,22),new Rectangle(345,116,39,22)
     };
     static readonly Rectangle[] ReceiptLabels={
-        new Rectangle(12,9,450,80),new Rectangle(220,116,40,22)
+        // The game cursor can cover the end of Bye on hover. Compare the
+        // left portion of the centered word and the full message above it.
+        new Rectangle(12,9,450,80),new Rectangle(223,116,20,20)
     };
     public static bool SameReceipt(Bitmap a,Bitmap b){
-        return SameLabels(a,b,ReceiptLabels);
+        // A two-choice offer is never a receipt, including during a transition.
+        return SameLabels(a,b,ReceiptLabels,true);
     }
     // Compare the letters again immediately before clicking. A changed
     // price, vanished prompt or moved window invalidates the OCR result.
     public static bool SameOffer(Bitmap a,Bitmap b){
         return SameLabels(a,b,OfferLabels);
     }
-    static bool SameLabels(Bitmap a,Bitmap b,Rectangle[] labels){
+    static bool SameLabels(Bitmap a,Bitmap b,Rectangle[] labels,bool receipt=false){
         if(a.Size!=b.Size||a.Width!=480||a.Height!=144)return false;
         var p=DayScreen.Pixels(a);
         var q=DayScreen.Pixels(b);
+        if(receipt){
+            foreach(var side in OfferLabels.Skip(1)){
+                int letters=0;
+                for(int y=side.Top;y<side.Bottom;y++)for(int x=side.Left;x<side.Right;x++){
+                    int i=(y*480+x)*4+1;
+                    if(p[i]>=175||q[i]>=175)letters++;
+                }
+                if(letters>=30)return false;
+            }
+        }
         foreach(var box in labels){
             int ink=0,changed=0;
             for(int y=box.Top;y<box.Bottom;y++)for(int x=box.Left;x<box.Right;x++){
@@ -227,7 +248,8 @@ static class GachaScreen {
                 if(p[i]>=175)ink++;
                 if((p[i]>=175)!=(q[i]>=175)&&Math.Abs(p[i]-q[i])>38)changed++;
             }
-            if(ink<30||changed>Math.Max(6,ink/50))return false;
+            int minimum=receipt&&box.Width==20?12:30;
+            if(ink<minimum||changed>Math.Max(6,ink/50))return false;
         }
         return true;
     }
@@ -253,6 +275,21 @@ static class GachaScreen {
         const string receipt="Xenyari This one is a fine scroll. Why don't you learn from it?";
         if(!IsReceipt(receipt,"Bye")||IsReceipt(text,"Bye")||IsReceipt(receipt,"I'll pay")||
            IsReceipt("","Bye")||IsOffer(receipt,"I'll pay","Bye"))throw new Exception("Receipt mismatch");
+        using(var panel=new Bitmap(480,144)){
+            using(var g=Graphics.FromImage(panel)){
+                g.Clear(Color.FromArgb(32,32,32));
+                g.FillRectangle(Brushes.White,24,24,150,7);
+                g.FillRectangle(Brushes.White,230,122,20,7);
+            }
+            using(var hover=(Bitmap)panel.Clone()){
+                using(var g=Graphics.FromImage(hover))g.FillRectangle(Brushes.White,248,126,13,15);
+                if(!SameReceipt(panel,hover))throw new Exception("Pointer obscured Bye");
+                using(var g=Graphics.FromImage(hover))g.FillRectangle(Brushes.White,105,121,29,6);
+                if(SameReceipt(panel,hover))throw new Exception("Additional shop option accepted");
+                using(var g=Graphics.FromImage(hover))g.Clear(Color.Black);
+                if(SameReceipt(panel,hover))throw new Exception("Dismissed receipt accepted");
+            }
+        }
         foreach(int invalid in new[]{-1,0,4999,100001,110000}){
             bool refused=false;
             try{Cutoff(110000,invalid);}catch(Exception){refused=true;}

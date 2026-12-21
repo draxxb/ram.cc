@@ -309,32 +309,57 @@ partial class Automation {
     // The delivered scroll has a single centered Bye. Never retry Pay, even
     // if the receipt or balance cannot be read. A missing receipt can mean
     // the player already closed it, so still verify the debit and inventory.
-    bool CloseReceipt(){
+    bool CloseReceipt(int timeout){
         if(!plan.Pending)return false;
-        Phase("Checking scroll receipt");
+        Phase("Waiting for the scroll receipt");
         var box=GachaScreen.OfferBox(window);
-        var close=new Point(box.Left+285,box.Top+126);
-        long end=spawn.ElapsedMilliseconds+2800;
+        long end=spawn.ElapsedMilliseconds+timeout;
         while(spawn.ElapsedMilliseconds<end&&Remaining>4500){
-            Guard(240);
-            if(Worker.GetAsyncKeyState(1)<0||!Worker.Owns(close))continue;
+            Guard(180);
+            if(Worker.GetAsyncKeyState(1)<0)continue;
             using(var expected=Worker.Region(box)){
                 if(!ReadFrame(expected,GachaScreen.Receipt))continue;
-                RequireShield();
-                using(var now=Worker.Region(box))
-                    if(!GachaScreen.SameReceipt(expected,now)||!Worker.Owns(close))continue;
-                Aim(close);Guard(140);
-                using(var now=Worker.Region(box)){
-                    if(!GachaScreen.SameReceipt(expected,now)||Cursor.Position!=close||
-                       !Worker.Owns(close)||Worker.GetAsyncKeyState(1)<0)continue;
+                // Keep the OCR-verified frame. Only this exact receipt may be
+                // retried, even if a new offer appears at the same position.
+                for(int attempt=0;attempt<3;attempt++){
+                    if(Remaining<1500)throw new EndVisit("Receipt still open · check Bye");
+                    Phase("Closing receipt · Bye "+(attempt+1)+"/3");
                     RequireShield();
-                    Tap(1,95);
+                    var close=new Point(box.Left+(attempt==0?252:248),box.Top+126);
+                    if(!Worker.Owns(close)||Worker.GetAsyncKeyState(1)<0)
+                        throw new EndVisit("Receipt covered or mouse held · check Bye");
+                    using(var now=Worker.Region(box))
+                        if(!GachaScreen.SameReceipt(expected,now))
+                            throw new EndVisit("Receipt changed before Bye · check dialogue");
+                    Aim(close);Guard(135);
+                    RequireShield();
+                    using(var now=Worker.Region(box)){
+                        if(Cursor.Position!=close||!Worker.Owns(close)||Worker.GetAsyncKeyState(1)<0||
+                           !GachaScreen.SameReceipt(expected,now))
+                            throw new EndVisit("Receipt or pointer changed · check Bye");
+                        Tap(1,105);
+                    }
+                    // Two clear frames confirm dismissal. A flicker never
+                    // authorizes another click or counts as a closed panel.
+                    Guard(460);
+                    int clear=0;
+                    for(int sample=0;sample<3;sample++){
+                        if(sample>0)Guard(155);
+                        using(var now=Worker.Region(box)){
+                            if(GachaScreen.SameReceipt(expected,now)){clear=0;continue;}
+                            if(++clear<2)continue;
+                            // Bright scenery can pass the cheap ink check after
+                            // the panel disappears. Confirm labels with OCR.
+                            if(GachaScreen.SameOffer(now,now)&&ReadFrame(now,GachaScreen.Offer))
+                                throw new EndVisit("Shop changed after Bye · check dialogue");
+                            if(GachaScreen.SameReceipt(now,now)&&ReadFrame(now,GachaScreen.Receipt))
+                                throw new EndVisit("Receipt changed after Bye · check dialogue");
+                            return true;
+                        }
+                    }
                 }
+                throw new EndVisit("Bye unconfirmed after 3 clicks · check dialogue");
             }
-            Guard(500);
-            using(var now=Worker.Region(box))
-                if(ReadFrame(now,GachaScreen.Receipt))throw new EndVisit("Close the scroll receipt manually");
-            return true;
         }
         return false;
     }
@@ -405,13 +430,14 @@ partial class Automation {
             if(VerifiedOffer())throw new EndVisit("Close existing dialogue before starting");
             Meet();
             Purchase();
-            bool delivered=plan.AutoPay&&CloseReceipt();
+            bool delivered=plan.AutoPay&&CloseReceipt(2300);
             if(plan.AutoPay)Phase("Verifying 250 silver payment");
             int after=Balance(plan.AutoPay?5000:Math.Max(0,Remaining-4500),start);
             if(!plan.Debit(after))throw new EndVisit("Unexpected balance · check your silver");
             choiceStarted=-1;
             done=plan.Paid;
-            if(!plan.AutoPay)delivered=CloseReceipt();
+            // A slow server may deliver the dialogue after the balance updates.
+            if(!delivered)delivered=CloseReceipt(4000);
             Guard(650);
             var updated=Inventory();
             var reward=ScrollBag.NewReward(baseline,updated);
@@ -470,6 +496,7 @@ partial class Automation {
             try{Visit();reason="Finished";}
             catch(EndVisit e){reason=e.Message;repeat=e.resume&&plan.CanContinue&&plan.Paid>paidBefore;}
             ReturnToMenu(reason);
+            if(!repeat&&plan.Pending)return reason+" · check silver and inventory before restarting · "+menuResult;
             if(!repeat)return reason+" · "+plan.Paid+" verified · "+plan.Paid*RollSession.Price+" silver · "+menuResult;
             Report("Chair cycle complete · waiting before Play",true);
             Wait(r.menuWait);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.13
+
+- Gacha aims closer to the centered Bye on the delivery receipt and confirms dismissal across two frames. It can retry a missed click twice while the same receipt remains visible. There is no payment retry.
+- A second OCR scale helps with small text. The helper checks again after the debit for delayed receipts and warns when a purchase remains unresolved.
+
 ## 0.5.12
 
 - Select an account and type a username prefix to jump through the filtered list, including folded groups. The shortcut is inactive in text fields and when usernames are hidden.
