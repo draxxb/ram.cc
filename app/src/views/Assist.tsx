@@ -32,6 +32,7 @@ const modes = {
   brew: "Alchemy / Smith",
   sell: "Appraise Sell",
   day: "Day Farm",
+  gacha: "Gacha",
 };
 type Mode = keyof typeof modes;
 const keys = [..."1234567890-="];
@@ -43,6 +44,7 @@ const off = {
   brew: false,
   sell: false,
   day: false,
+  gacha: false,
   marks: false,
   ticks: false,
   forceScale: false,
@@ -77,6 +79,8 @@ const timing = {
   rest: 100,
 };
 type Recipe = typeof timing & {
+  desired: string;
+  margin: number;
   name: string;
   sound: boolean;
   middle: number;
@@ -92,6 +96,8 @@ type Recipe = typeof timing & {
 };
 const recipe = (name = "Recipe 1"): Recipe => ({
   ...timing,
+  desired:"",
+  margin:10000,
   name,
   sound: false,
   middle: 100,
@@ -117,6 +123,7 @@ const fresh = () => ({
   snapRun: recipe(),
   sellRun: recipe(),
   dayRun: recipe(),
+  gachaRun: recipe(),
   recipes: [recipe()],
   index: 0,
 });
@@ -178,6 +185,7 @@ type Result = {
   };
 };
 function runFor(o: Profile, mode: Mode) {
+  if (mode === "gacha") return o.gachaRun;
   return mode === "brew"
     ? o.recipes[o.index]
     : o[mode === "snap" ? "snapRun" : mode === "sell" ? "sellRun" : "dayRun"];
@@ -226,7 +234,7 @@ function Num({
   );
 }
 function options(o: Profile) {
-  const { snapRun, sellRun, dayRun, recipes, index, ...rest } = o;
+  const { snapRun, sellRun, dayRun, gachaRun, recipes, index, ...rest } = o;
   return rest;
 }
 
@@ -344,7 +352,7 @@ export function Assist({
         if (d.kind !== "slots" && d.kind !== "bar") return;
         say(
           d.kind === "slots"
-            ? d.slots.length + " moves found · Select a card to edit"
+            ? d.slots.length + " moves found · Key lists updated"
             : "Mana bar found · " + d.bar.w + " × " + d.bar.h + " px",
         );
         if (d.kind === "slots") focus(d.slots[0].slot);
@@ -433,14 +441,18 @@ export function Assist({
   };
   const r = runFor(o, mode);
   const missing =
-    mode === "snap"
+    mode === "gacha"
+      ? o.dayRun.farmWait - r.margin < 10000
+        ? "Increase Day Farm seated time or reduce the margin to leave at least 10 seconds."
+        : ""
+      : mode === "snap"
       ? !o.bar
         ? "Find the mana bar first."
         : r.high <= r.low
           ? "Set a mana range or select a scanned spell."
           : ""
       : (mode === "day"
-            ? ["play"]
+            ? []
             : mode === "sell"
               ? ["merchant", "item", "appraise", "confirm"]
               : ["pot", "tool", ...r.steps.map((s) => s.item).filter(Boolean)]
@@ -454,12 +466,12 @@ export function Assist({
     arm(false);
     save((prev) => replaceRun(prev, mode, p));
   };
-  const action = (cmd: string, point = "") => {
+  const action = (cmd: string, point = "", allowOnePurchase = false) => {
     if (!pid || running || busy) return;
     arm(false);
     busySet(true);
     say(
-      cmd === "scan"
+      cmd === "scan" || cmd === "scanOnce"
         ? "Reading hotbar…"
         : cmd === "locate"
           ? "Finding the bar…"
@@ -467,10 +479,10 @@ export function Assist({
     );
     send(
       cmd,
-      cmd === "start" || cmd === "pick"
+      cmd === "start" || cmd === "testPlay" || cmd === "inspectNpc" || cmd === "pick"
         ? {
             mode,
-            recipe: r,
+            recipe: mode === "gacha" ? { ...r, farmWait:o.dayRun.farmWait, playWait:o.dayRun.playWait, allowOnePurchase } : r,
             point,
             hook: cmd === "start" && notify ? webhook.trim() : "",
             screenshot: notify && mode === "day" && shot,
@@ -904,6 +916,15 @@ export function Assist({
 
           {page === "Automation" && (
             <>
+              <div className="row apart assist-wrap">
+                <div>
+                  <strong>Hotbar</strong>
+                  <span className="hint"> · {o.slots.length ? o.slots.length + " moves saved" : "Scan to fill the key lists"}</span>
+                </div>
+                <Btn disabled={!pid || locked} onClick={() => action("scanOnce")}>
+                  <ScanLine /> Find moves
+                </Btn>
+              </div>
               <div className="assist-modes">
                 {(Object.keys(modes) as Mode[]).map((k) => (
                   <button
@@ -933,6 +954,7 @@ export function Assist({
                       brew: "Combine hotbar ingredients or learned inventory cards in sequence.",
                       sell: "Appraise and confirm the sale of a learned inventory item.",
                       day: "Play, equip a chair, sit, wait and return to the menu.",
+                      gacha: "Open the NPC dialogue and watch for the early return deadline.",
                     }[mode],
                   )}
                   <Btn
@@ -945,7 +967,7 @@ export function Assist({
                       (notify && !webhook.trim())
                     }
                     onClick={() =>
-                      mode === "sell" ? arm(true) : action("start")
+                      mode === "sell" || mode === "gacha" ? arm(true) : action("start")
                     }
                   >
                     <Play />
@@ -954,6 +976,17 @@ export function Assist({
                 </div>
                 {missing && o[mode] && (
                   <div className="assist-status">{missing}</div>
+                )}
+                {confirm && mode === "gacha" && o.gacha && !missing && (
+                  <div className="assist-status">
+                    <strong>One run on {nameOf(account.username)}</strong>
+                    <p>Complete the CAPTCHA in game. Choose whether ram.cc can click “I’ll pay” once for Xenyari’s 250 silver offer. This choice expires after this run.</p>
+                    <div className="row assist-wrap">
+                      <Btn disabled={locked || !pid} onClick={() => action("start")}>I’ll pay manually</Btn>
+                      <Btn disabled={locked || !pid} kind="primary" onClick={() => action("start", "", true)}>Allow one roll · 250 silver</Btn>
+                      <Btn onClick={() => arm(false)}>Cancel</Btn>
+                    </div>
+                  </div>
                 )}
                 {confirm && mode === "sell" && o.sell && !missing && (
                   <div className="assist-status">
@@ -972,10 +1005,43 @@ export function Assist({
                 )}
                 {o[mode] && (
                   <fieldset className="assist-pane" disabled={locked}>
+                    {mode === "gacha" && (
+                      <>
+                        <div className="assist-grid">
+                          <div>
+                            <Field label="Desired scroll">
+                              <input className="input" placeholder="Enter the spell or scroll name"
+                                value={r.desired} maxLength={60}
+                                onChange={e=>change({desired:e.target.value})}/>
+                            </Field>
+                            <p>Looks for the name on a visible hotbar card. Leave blank to use the timer only.</p>
+                          </div>
+                          <div>
+                            <Num label="Return early by (seconds)" n={r.margin / 1000}
+                              min={5} max={Math.max(5,Math.floor(o.dayRun.farmWait / 1000)-10)}
+                              set={s=>change({margin:s*1000})}/>
+                            <p>Day Farm · {o.dayRun.farmWait/1000}s. Try Menu by {Math.max(0,(o.dayRun.farmWait-r.margin)/1000)}s from Play.</p>
+                          </div>
+                        </div>
+                        <div className="row assist-wrap">
+                          <Btn disabled={!pid || locked} onClick={()=>action("inspectNpc")}>
+                            <ScanLine/> Check NPC &amp; shield
+                          </Btn>
+                          <span className="hint">Checks the selected game without clicking.</span>
+                        </div>
+                        <div className="assist-status">
+                          <strong>One assisted run</strong>
+                          <p>Start on the Play screen near the NPC. Keep the camera still and the cursor unlocked. Solve the CAPTCHA yourself. Start lets you approve one 250 silver roll or handle payment manually.</p>
+                          <p>ram.cc tries Menu on a scroll match, a missing blue shield or the early cutoff. No payment click if the offer or shield cannot be verified. Protection can expire before Menu opens. Esc or switching away stops all input, including the return to Menu.</p>
+                        </div>
+                      </>
+                    )}
+                    {mode !== "gacha" && <>
                     <p>
-                      Switch to the selected game within 4 seconds of Start.
-                      Press Esc or switch windows to stop. Each Set button gives
-                      you 4 seconds to hover over a target in game.
+                      {mode === "day"
+                        ? "Start on the Play screen. ram.cc brings the linked game forward and finds Play automatically. Keep the cursor unlocked. Test Play stops when the HUD appears."
+                        : "Switch to the selected game within 4 seconds of Start."}
+                      {" "}Press Esc or switch windows to stop. Each Set button gives you 4 seconds to hover over a target in game.
                     </p>
                     {mode === "brew" && (
                       <>
@@ -1153,7 +1219,11 @@ export function Assist({
                     </div>
                     {mode === "day" && (
                       <div className="row">
-                        {calibration("play", "Play button")}
+                        <Btn disabled={!pid || locked} onClick={() => action("testPlay")}>
+                          <Play/> Test Play
+                        </Btn>
+                        {calibration("play", "Play position")}
+                        <span className="hint">Optional · auto-detected each round</span>
                       </div>
                     )}
                     {mode === "snap" && (
@@ -1227,7 +1297,7 @@ export function Assist({
                           {delay("hold", "Click hold")}
                           {mode === "day" ? (
                             <>
-                              {delay("playWait", "After Play")}
+                              {delay("playWait", "Minimum after Play")}
                               {delay("chairWait", "Before sitting")}
                               {delay("farmWait", "Seated time")}
                               {delay("menuWait", "Menu wait")}
@@ -1298,6 +1368,7 @@ export function Assist({
                         )}
                       </>
                     )}
+                    </>}
                   </fieldset>
                 )}
               </section>

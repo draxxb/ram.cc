@@ -146,6 +146,18 @@ pub fn assist_command(
         .find(|k| k.pid == pid && linked(&s, **k) == Some(id))
         .copied()
         .ok_or("Join Rogue Lineage on this account first.")?;
+    // Only an explicit Day Farm action can transfer focus. Do not keep
+    // reactivating a client after the user intentionally switches away.
+    let day = message["mode"] == "day" && message["options"]["day"] == true;
+    let gacha = message["mode"] == "gacha" && message["options"]["gacha"] == true;
+    if (day || gacha) && matches!(message["cmd"].as_str(), Some("start" | "testPlay" | "pick" | "inspectNpc")) {
+        use ram_core::platform::WindowApi;
+        if ram_win::window::foreground_pid() != Some(key.pid) {
+            // Windows may deny foreground activation. The helper waits for
+            // manual focus and never sends input to a background client.
+            let _ = ram_win::WinWindows::new(0).focus(key);
+        }
+    }
     let mut worker = WORKER.lock().unwrap();
     if !worker.as_ref().is_some_and(|w| w.key == key && w.id == id) {
         worker.take();

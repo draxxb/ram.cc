@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.7
+
+- Use Find moves on the Automation tab to refresh key lists without switching tabs or enabling cooldowns.
+
+- Added an optional Gacha assistant with an NPC check, a visible blue shield check, a hotbar scroll target and an early Menu timer based on Day Farm. You can authorize a single 250 silver offer for that run. CAPTCHA completion stays manual.
+- Day Farm brings the selected game forward and detects Play before clicking. Test Play stops when the in-game HUD loads.
+- A round waits for the HUD before using the chair, and confirms the start menu before counting a completed round.
+
 ## 0.5.6
 
 - Follow now checks extra repeated letters in both automatic suggestions and manual search. Exact usernames still win.

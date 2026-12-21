@@ -1,0 +1,164 @@
+using System;
+using System.Drawing;
+using System.Linq;
+using System.Collections.Generic;
+
+static class GachaScreen {
+    // Only accept a single NPC with the lavender collar, indigo uniform
+    // and white shoulder stripes together. A generic blue object is not enough.
+    static bool Collar(byte[] p,int i){
+        int b=p[i],g=p[i+1],r=p[i+2];
+        return b>=172 && b-r>=25 && b-g>=42 && r>=g+5 && g>=105;
+    }
+    static bool Uniform(byte[] p,int i){
+        int b=p[i],g=p[i+1],r=p[i+2];
+        return b>=29 && b>r+15 && b>g+13 && g<110 && r<98;
+    }
+    public static Point? Npc(Bitmap crop){
+        int w=crop.Width,h=crop.Height;
+        var pixels=DayScreen.Pixels(crop);
+        var seen=new bool[w*h];
+        var queue=new Queue<int>();
+        Point? found=null;
+        for(int start=0;start<seen.Length;start++){
+            if(seen[start]||!Collar(pixels,start*4))continue;
+            int l=start%w,r=l,t=start/w,d=t,count=0;
+            seen[start]=true;queue.Enqueue(start);
+            while(queue.Count>0){
+                int next=queue.Dequeue(),x=next%w,y=next/w;
+                l=Math.Min(l,x);r=Math.Max(r,x);t=Math.Min(t,y);d=Math.Max(d,y);count++;
+                for(int j=Math.Max(0,y-1);j<=Math.Min(h-1,y+1);j++)
+                for(int i=Math.Max(0,x-1);i<=Math.Min(w-1,x+1);i++){
+                    int k=j*w+i;
+                    if(!seen[k]&&Collar(pixels,k*4)){seen[k]=true;queue.Enqueue(k);}
+                }
+            }
+            int size=r-l+1,mid=(l+r)/2;
+            if(size<16||size>180||d-t<size/5||d-t>size||count<size*2)continue;
+            int extent=size*17/10;
+            if(mid-extent<0||mid+extent>=w||d+size/2>=h)continue;
+            int coat=0,stripes=0;
+            for(int y=d+size/10;y<=d+size/2;y++)
+            for(int x=mid-size/2;x<mid+size/2;x++)if(Uniform(pixels,(y*w+x)*4))coat++;
+            for(int y=Math.Max(0,t-size*2/3);y<=d+size/5;y++)
+            for(int x=mid+size*3/4;x<mid+extent;x++){
+                int i=(y*w+x)*4;
+                if(pixels[i]>171&&pixels[i+1]>189&&pixels[i+2]>192)stripes++;
+            }
+            if(coat<size*size*0.20||stripes<size*size*(size<32?0.028:0.055))continue;
+            if(found.HasValue)return null;
+            found=new Point(mid,d+size/3);
+        }
+        return found;
+    }
+
+    // The shield is a visual estimate. Confirm light-blue highlights in
+    // multiple regions around the avatar, away from the mana strip and hotbar.
+    public static bool Shield(Bitmap b){
+        int smallLeft=0,smallRight=0;
+        int left=0,right=0,top=0,bottom=0,outside=0;
+        for(int y=0;y<24;y++)for(int x=0;x<32;x++){
+            Color c=b.GetPixel((2*x+1)*b.Width/64,(2*y+1)*b.Height/48);
+            if(c.B<135||c.B-c.R<45||c.B-c.G<22||c.G-c.R<7)continue;
+            if(y>=7&&y<=14){
+                if(x>=9&&x<16)smallLeft++;
+                if(x>=16&&x<=22)smallRight++;
+            }
+            if(x<14&&x>=2&&y>=6&&y<=21)left++;
+            if(x>=18&&x<30&&y>=6&&y<=21)right++;
+            if(x>=8&&x<24&&y>=2&&y<12)top++;
+            if(x>=8&&x<24&&y>=17)bottom++;
+            if((x<4||x>=28)&&y<5)outside++;
+        }
+        // At a distance the shop counter can hide the lower hemisphere.
+        bool partial=smallLeft>=8&&smallRight>=8&&top>=14&&left>=3&&right>=3;
+        return outside<32&&(partial||(left>=12&&right>=12&&(top>=12||bottom>=12)));
+    }
+
+    static bool Paper(Color c){return c.R>=204&&c.G>=175&&c.R-c.B>=38&&c.G>c.B;}
+    public static Point? Menu(Bitmap b){
+        for(int y=11;y<b.Height-10;y++)for(int x=26;x<b.Width-26;x++){
+            if(!Paper(b.GetPixel(x-20,y))||!Paper(b.GetPixel(x+20,y))||
+               !Paper(b.GetPixel(x,y-7))||!Paper(b.GetPixel(x,y+7))||
+               Paper(b.GetPixel(x-25,y))||Paper(b.GetPixel(x+25,y)))continue;
+            int dark=0;
+            for(int j=y-4;j<y+6;j++)for(int i=x-14;i<x+14;i++)if(b.GetPixel(i,j).R<110)dark++;
+            if(dark>=20&&dark<=125)return new Point(x,y);
+        }
+        return null;
+    }
+    // Xenyari's ordinary offer is below the character, above the health bar.
+    public static Rectangle OfferBox(Rectangle game){
+        return new Rectangle(game.X+game.Width/2-240,game.Bottom-300,480,144);
+    }
+    public static bool IsOffer(string body,string pay,string bye){
+        return Normalize(body)=="xenyarifinishedwithyourstudyingits250silverforanewscroll" &&
+            Normalize(pay)=="illpay" && Normalize(bye)=="bye";
+    }
+    static string ReadLabel(Bitmap b,Rectangle crop){
+        using(var region=b.Clone(crop,System.Drawing.Imaging.PixelFormat.Format32bppRgb))
+            return Scanner.Text(region,3);
+    }
+    public static bool Offer(Bitmap b){
+        if(b.Width!=480||b.Height!=144)return false;
+        string body=ReadLabel(b,new Rectangle(7,4,466,96));
+        if(!Normalize(body).Contains("250silver"))return false;
+        return IsOffer(body,ReadLabel(b,new Rectangle(32,110,166,30)),
+            ReadLabel(b,new Rectangle(282,110,166,30)));
+    }
+    // Compare the letters again immediately before clicking. A changed
+    // price, vanished prompt or moved window invalidates the OCR result.
+    public static bool SameOffer(Bitmap a,Bitmap b){
+        if(a.Size!=b.Size||a.Width!=480||a.Height!=144)return false;
+        var p=DayScreen.Pixels(a);
+        var q=DayScreen.Pixels(b);
+        foreach(var box in new[]{new Rectangle(12,9,420,46),new Rectangle(83,116,66,22),new Rectangle(345,116,39,22)}){
+            int ink=0,changed=0;
+            for(int y=box.Top;y<box.Bottom;y++)for(int x=box.Left;x<box.Right;x++){
+                int i=(y*480+x)*4+1;
+                if(p[i]>=175)ink++;
+                if((p[i]>=175)!=(q[i]>=175)&&Math.Abs(p[i]-q[i])>38)changed++;
+            }
+            if(ink<30||changed>Math.Max(6,ink/50))return false;
+        }
+        return true;
+    }
+    public static string Normalize(string text){
+        return new string((text??"").ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+    }
+    public static bool Matches(string target,string label){
+        string t=Normalize(target),s=Normalize(label);
+        return t.Length>=3 && (s==t||s=="scrollof"+t||s==t+"scroll"||s=="scroll"+t);
+    }
+    public static int Cutoff(int dayWait,int margin){
+        if(dayWait<15000||dayWait>3600000||margin<5000||dayWait-margin<10000)
+            throw new Exception("Allow at least 10 seconds before the early return and a margin of 5 seconds or more.");
+        return dayWait-margin;
+    }
+    public static void Test(){
+        if(Cutoff(110000,10000)!=100000||!Matches("Ignis","Scroll of Ignis")||
+           Matches("Ignis","Greater Ignis")||Matches("","Scroll"))throw new Exception("Gacha settings");
+        const string text="Xenyari Finished with your studying? It's 250 Silver for a new scroll.";
+        if(!IsOffer(text,"I'll pay.","Bye")||IsOffer(text.Replace("250","1250"),"I'll pay.","Bye")||
+            IsOffer(text,"Bye","I'll pay.")||IsOffer(text.Replace("Xenyari",""),"I'll pay.","Bye")||
+            IsOffer(text,"I'll pay.",""))throw new Exception("Unexpected offer accepted");
+        foreach(int invalid in new[]{-1,0,4999,100001,110000}){
+            bool refused=false;
+            try{Cutoff(110000,invalid);}catch(Exception){refused=true;}
+            if(!refused)throw new Exception("Invalid return margin accepted");
+        }
+        using(var b=new Bitmap(320,240)){
+            if(Shield(b)||Npc(b)!=null||Menu(b)!=null)throw new Exception("Blank Gacha screen");
+            using(var g=Graphics.FromImage(b)){
+                g.Clear(Color.DodgerBlue);
+                if(Shield(b))throw new Exception("Uniform blue backdrop");
+                g.Clear(Color.Black);
+                g.FillRectangle(Brushes.DodgerBlue,120,90,80,40);
+                if(!Shield(b))throw new Exception("Partially visible shield");
+                g.FillRectangle(Brushes.Black,160,90,40,40);
+                if(Shield(b))throw new Exception("One-sided shield");
+            }
+        }
+        Console.WriteLine("Gacha cutoff, scroll comparison and blank screen OK");
+    }
+}

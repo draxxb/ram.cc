@@ -10,8 +10,8 @@ using Windows.Media.Ocr;
 using Windows.Graphics.Imaging;
 
 static class Scanner {
-    static string Text(Bitmap input) {
-        using(var big=new Bitmap(input.Width*6+48,input.Height*6+48,PixelFormat.Format32bppArgb)){
+    public static string Text(Bitmap input,int scale=6) {
+        using(var big=new Bitmap(input.Width*scale+48,input.Height*scale+48,PixelFormat.Format32bppArgb)){
             using(var g=Graphics.FromImage(big)){
                 g.Clear(Color.White);
                 g.InterpolationMode=InterpolationMode.HighQualityBicubic;

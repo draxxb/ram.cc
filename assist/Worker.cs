@@ -21,7 +21,7 @@ class Move:Scanner.Slot {
 class Options {
     public bool forceScale=false;
     public bool hot=false,mana=false,percent=false,marks=false,ticks=false,cooldowns=false;
-    public bool snap=false,brew=false,sell=false,day=false;
+    public bool snap=false,brew=false,sell=false,day=false,gacha=false;
     public Move[] slots=new Move[0];
     public Scanner.Bar bar=null;
     public int width=0,height=0,opacity=85,barWidth=0,barHeight=0;
@@ -29,7 +29,7 @@ class Options {
         return bar!=null&&(barWidth>0?barWidth:width)==r.Width&&(barHeight>0?barHeight:height)==r.Height;
     }
     public bool Enabled(string mode){
-        return (mode=="snap"&&snap)||(mode=="brew"&&brew)||(mode=="sell"&&sell)||(mode=="day"&&day);
+        return (mode=="snap"&&snap)||(mode=="brew"&&brew)||(mode=="sell"&&sell)||(mode=="day"&&day)||(mode=="gacha"&&gacha);
     }
 }
 class Message {
@@ -156,12 +156,12 @@ static class Worker {
         current=m.options;
         if(m.cmd=="config"){if(!current.Enabled(Automation.Mode))Automation.Cancel();return;}
         if(scanning||Automation.Running){Status("Stop the current task first.");return;}
-        if((m.cmd=="scan"&&current.hot)||(m.cmd=="locate"&&(current.mana||current.snap))){
+        if(m.cmd=="scanOnce"||(m.cmd=="scan"&&current.hot)||(m.cmd=="locate"&&(current.mana||current.snap))){
             scanning=true;
             var thread=new Thread(delegate(){
                 try{
                     using(var b=Capture()){
-                        if(m.cmd=="scan"){
+                        if(m.cmd=="scan"||m.cmd=="scanOnce"){
                             var slots=Scanner.Scan(b);
                             if(slots.Length==0)throw new Exception("No numbered cards found. Open the hotbar in-game and try again.");
                             Post(new{kind="slots",slots=slots,width=b.Width,height=b.Height});
@@ -175,7 +175,7 @@ static class Worker {
             });
             thread.IsBackground=true;thread.Start();return;
         }
-        if((m.cmd=="start"||m.cmd=="pick")&&current.Enabled(m.mode))Automation.Begin(m);
+        if((m.cmd=="start"||m.cmd=="pick"||(m.cmd=="testPlay"&&m.mode=="day")||(m.cmd=="inspectNpc"&&m.mode=="gacha"))&&current.Enabled(m.mode))Automation.Begin(m);
     }
     static void Reader(){
         try{
@@ -192,7 +192,7 @@ static class Worker {
         if(args.Length==3 && args[0]=="--layout"){ManaLayout.Fixture(args[1],args[2]);return 0;}
         if(args.Length==2 && args[0]=="--cards"){Cooldown.Preview(args[1]);return 0;}
         if(args.Length==2 && args[0]=="--fixture"){Scanner.Fixture(args[1]);return 0;}
-        if(args.Length==1 && args[0]=="--test"){Automation.Test();Sound.Test();Scanner.Test();ManaLayout.Test();return 0;}
+        if(args.Length==1 && args[0]=="--test"){Automation.Test();DayScreen.Test();GachaScreen.Test();Sound.Test();Scanner.Test();ManaLayout.Test();return 0;}
         if(args.Length!=3)return 2;
         SetProcessDpiAwarenessContext(new IntPtr(-4));
         process=Process.GetProcessById(int.Parse(args[0]));Game=new IntPtr(long.Parse(args[2]));

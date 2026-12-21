@@ -8,7 +8,7 @@ import type { Account } from "../api";
 const tabs = {
   Counters: { lives: "Read lives", days: "Read days", silver: "Read silver", counter_display: "On account rows" },
   Overlays: { hot: "Hotbar tracker", cooldowns: "Cooldowns", mana: "Mana overlay", percent: "Live percentage", marks: "Spell ranges", scale: "Mana scale" },
-  Tools: { snap: "Snap trainer", brew: "Alchemy / Smith", sell: "Appraise sell", day: "Day farm" },
+  Tools: { snap: "Snap trainer", brew: "Alchemy / Smith", sell: "Appraise sell", day: "Day farm", gacha: "Gacha" },
   Launch: { stop_macros_on_exit: "Stop macros on exit", full_quality: "Full quality" },
 };
 type Tab = keyof typeof tabs;

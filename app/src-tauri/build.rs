@@ -25,6 +25,8 @@ fn main() {
         "Tabs",
         "Worker",
         "Automation",
+        "DayScreen",
+        "GachaScreen",
         "Sound",
         "Alerts",
         "Meter",
