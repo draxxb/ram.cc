@@ -14,6 +14,30 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::util::{map_err, open_verified, other, top_level_windows, Handle};
 
+/// Read the normal frame, even while Windows is showing a maximized or
+/// minimized window. Reading only on close avoids resize-time disk writes.
+pub fn manager_frame(handle: isize) -> Option<(u32, u32, bool)> {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowPlacement, WINDOWPLACEMENT, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED,
+        WPF_RESTORETOMAXIMIZED,
+    };
+    if pid_of_window(handle) != Some(std::process::id()) {
+        return None;
+    }
+    let mut placement = WINDOWPLACEMENT {
+        length: std::mem::size_of::<WINDOWPLACEMENT>() as u32,
+        ..Default::default()
+    };
+    unsafe { GetWindowPlacement(HWND(handle as _), &mut placement).ok()? };
+    let r = placement.rcNormalPosition;
+    let maximized = placement.showCmd == SW_SHOWMAXIMIZED.0 as u32
+        || (placement.showCmd == SW_SHOWMINIMIZED.0 as u32
+            && placement.flags.contains(WPF_RESTORETOMAXIMIZED));
+    (r.right > r.left && r.bottom > r.top).then(|| {
+        ((r.right - r.left) as u32, (r.bottom - r.top) as u32, maximized)
+    })
+}
+
 /// Use Windows' shared icon resource from the manager executable for
 /// the taskbar. The WebView runtime already installs the title bar icon.
 pub fn set_manager_taskbar_icon(handle: isize) {

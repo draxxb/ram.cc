@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+- Added the ram.cc creator credit to Settings and the project README.
+- ram.cc remembers your last window size when you close it. Closing while maximized keeps both the maximized state and your previous window size.
+- Restored windows adapt to the current display scale and available desktop space.
+
 ## 0.5.0
 
 - Added manual updates in Settings. Check GitHub, read the release notes and choose whether to install on exit.

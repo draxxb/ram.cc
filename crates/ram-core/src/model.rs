@@ -29,9 +29,17 @@ pub struct Script {
     pub fingerprint: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct LauncherSize {
+    pub width: f64,
+    pub height: f64,
+    pub maximized: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Store {
+    pub launcher_size: Option<LauncherSize>,
     pub scripts: Vec<Script>,
     pub recent_places: Vec<u64>,
     pub version: u32,
@@ -65,6 +73,7 @@ pub struct Store {
 impl Default for Store {
     fn default() -> Self {
         let mut s = Store {
+            launcher_size: None,
             scripts: vec![],
             recent_places: vec![],
             version: STORE_VERSION,

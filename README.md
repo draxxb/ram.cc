@@ -1,10 +1,12 @@
 # ram.cc for Windows
 
+**Made by draxx** · Discord `feigne`
+
 Based on [percosz/RAM v0.4.2](https://github.com/percosz/RAM/releases/tag/v0.4.2), commit c4da7f5feba7fa6e590db76afc5155e5c81a2cf1. Customized December 21, 2026. See LICENSE and NOTICE.md. The optional PlayerRollback companion is distributed separately from this repository.
 
 ## Getting started
 
-Open ram.cc.exe. Keep WebView2Loader.dll and the PlayerRollback folder beside it. Use Settings → Check for updates to review signed ram.cc releases. No background checks run. Choose **Not now** to skip the download, or **Yes, update on exit** to download the new executable. Wait for verification, then close and reopen ram.cc. Only the running copy is updated. Keep the folder writable. The previous executable stays beside it with the .ramcc-previous extension. The update manifest is signed separately from Windows Authenticode.
+Open ram.cc.exe. Resize the launcher and close it normally to save its size. Closing it maximized also preserves the size to return to when you restore the window. Keep WebView2Loader.dll and the PlayerRollback folder beside it. Use Settings → Check for updates to review signed ram.cc releases. No background checks run. Choose **Not now** to skip the download, or **Yes, update on exit** to download the new executable. Wait for verification, then close and reopen ram.cc. Only the running copy is updated. Keep the folder writable. The previous executable stays beside it with the .ramcc-previous extension. The update manifest is signed separately from Windows Authenticode.
 
 Settings → Life colors controls account row tints. The default opacity is 12% for red at one life and about 5% for green at three lives. Two lives stay neutral. Turning off color leaves the HUD counters enabled.
 

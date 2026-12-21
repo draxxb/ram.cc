@@ -325,7 +325,8 @@ export function SettingsView({ onNeedUnlock, onShowTour, onShowUpdate }: { onNee
       <section className="card">
         <div className="card-h">About ram.cc</div>
           <div className="card-b">
-            <div>ram.cc {snap.version} · Based on percosz/RAM 0.4.2.</div>
+            <div>ram.cc {snap.version} · <b>Made by draxx</b></div>
+          <div className="hint">Based on percosz/RAM 0.4.2.</div>
           <div className="row"><Btn sm kind="ghost" onClick={() => api.openUrl(`https://github.com/${snap.github_repo}/releases`).catch(() => {})}>ram.cc releases on GitHub</Btn></div>
           <div className="hint">A rewrite of <b>Roblox Account Manager</b> by ic3w0lf22 (GPL‑3.0). Cookie check and performance model from RoALT (MIT); embedded-browser ideas from alyae (GPL‑3.0); layout cues from niccs' RAM v4 (GPL‑3.0). Not affiliated with Roblox Corporation. See NOTICE.md.</div>
         </div>

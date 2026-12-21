@@ -19,6 +19,7 @@ mod assist;
 mod rogue;
 mod silver;
 mod transfer;
+mod window_size;
 
 use state::{AppState, Shared};
 use std::sync::Mutex;
@@ -114,11 +115,18 @@ pub fn run() {
             cmd_update::mark_seen_version,
             cmd_update::open_url,
         ])
+        .on_window_event(window_size::remember)
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {
                 if let Ok(hwnd) = window.hwnd() {
                     ram_win::window::set_manager_taskbar_icon(hwnd.0 as isize);
                 }
+                if let Err(e) = window_size::restore(&window) {
+                    if let Ok(s) = app.state::<Shared>().lock() {
+                        s.log.warn(&format!("Could not restore launcher size: {e}"));
+                    }
+                }
+                window.show()?;
             }
             cmd_diag::spawn_watcher(app.handle().clone());
             Ok(())
