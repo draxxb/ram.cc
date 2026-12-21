@@ -2,6 +2,9 @@
 
 ## ram.cc · 2026-12-21
 
+- Separated mana sampling from UI timers, rejected dark red cast guides, and added measured sample and draw timings to the Mana page.
+- Fixed empty mana reading as 2%, moved the live percentage above the bar, reused capture buffers and shortened the sampling interval. Added checks for wrapped move names, missing bars and low mana.
+- Added per-account Rogue Lineage tools with button-driven hotbar OCR, editable cooldowns, mana readings, spell ranges and four opt-in automation workflows. Added a local sequence simulator and sound test.
 - Added four built-in skies, a 2:1 panorama importer and automatic skybox reapplication. Each build has its own original outdoor textures for restoration.
 - Added a separate Shift Lock cursor and independent restore controls in Player mods.
 - Added local PNG cursor previews, automatic reapplication to new Player builds and a Restore default action with per-build backups.

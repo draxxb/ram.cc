@@ -122,7 +122,7 @@ function Shell() {
         {view === "accounts" && <AccountsView go={setView} onNeedUnlock={() => setUnlock(true)} />}
         {view === "clients" && <ClientsView />}
         {view === "scripts" && <Scripts />}
-        {view === "rogue" && <Rogue />}
+        <Rogue visible={view === "rogue"} />
 
         {view === "player" && <Player />}
         {view === "diagnostics" && <DiagnosticsView />}

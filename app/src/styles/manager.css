@@ -194,3 +194,30 @@
 .sky-panel .cursor-badge {color:var(--accent);background:var(--accent-wash);border-radius:20px;padding:4px 11px;font-weight:600;font-size:12px}
 .desk .sky-panel p:last-child {margin-bottom:0}
 @media (max-width:1040px){.sky-grid{gap:8px}.sky-tile span{padding-left:9px}}
+
+.rogue .apart {justify-content:space-between}
+.rogue .assist-nav {flex-wrap:wrap;align-self:stretch}
+.rogue .assist-nav button {display:flex;align-items:center;justify-content:center;gap:7px;flex:1;padding:10px 9px}
+.rogue .assist-target,.assist-wrap,.assist-step {flex-wrap:wrap}
+.rogue .assist-target select {width:auto;max-width:240px}
+.rogue .assist-status {border:1px solid var(--border);background:var(--accent-wash);border-radius:12px;padding:12px 15px;line-height:1.6}
+.rogue .assist-pane {display:flex;flex-direction:column;gap:18px}
+.rogue .assist-pane :is(h2,p,hr) {margin:0}
+.rogue fieldset.assist-pane {padding:0;border:0;min-width:0}
+.assist-grid,.assist-fields,.assist-cards,.assist-modes {display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.assist-fields .field,.assist-fields .input,.assist-fields .select {min-width:0;width:100%}
+.assist-grid {grid-template-columns:repeat(auto-fit,minmax(215px,1fr))}
+.assist-grid>div {background:var(--surface);padding:15px;border-radius:14px;border:1px solid var(--border)}
+.assist-range {width:min(420px,100%);accent-color:var(--accent)}
+.assist-cards {grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.assist-cards button,.assist-modes button {display:flex;flex-direction:column;text-align:left;gap:9px;padding:12px;font:inherit;font-weight:600;overflow-wrap:anywhere;color:inherit;cursor:pointer;border:1px solid var(--border);border-radius:14px;background:linear-gradient(155deg,var(--surface),transparent)}
+.assist-cards button:disabled {opacity:.58;cursor:default}
+.assist-cards kbd {font:600 12px var(--mono);background:var(--accent-wash);border:1px solid var(--border);border-radius:6px;padding:3px 7px}
+.assist-cards button span,.assist-modes button span {font-weight:500;color:var(--muted);font-size:11px;margin-top:auto}
+.rogue :is(.assist-cards,.assist-modes) button:is([aria-pressed=true],:hover:enabled) {background:var(--accent-wash);border-color:var(--accent)}
+.assist-step .select {width:auto;max-width:225px}
+.assist-step .field {width:85px}
+.assist-meter {display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px;font-size:11px;color:var(--muted)}
+.assist-meter div {width:100%;height:9px;border-radius:6px;background:linear-gradient(90deg,#5e69c4,#62ceff,#65e8bb)}
+@media(max-width:1020px){.assist-cards{grid-template-columns:repeat(4,minmax(0,1fr))}.rogue .assist-nav button {font-size:12px}}
+@media(max-width:790px){.assist-cards{grid-template-columns:repeat(3,minmax(0,1fr))}.rogue .assist-nav svg{display:none}.rogue .assist-pane .apart{flex-wrap:wrap}}

@@ -29,7 +29,11 @@ export function Counters({ a }: { a: Account }) {
   );
 }
 
-export function Rogue() {
+import { Assist } from "./Assist";
+export function Rogue({visible}:{visible:boolean}){
+  return <Assist visible={visible}><CounterPage /></Assist>
+}
+function CounterPage() {
   const { accounts, nameOf, settings, saveSettings, refresh, toast } = useApp();
   const [state, set] = useState<[string, number | null]>(["", null]);
   const [query, search] = useState("");
@@ -61,10 +65,9 @@ export function Rogue() {
     }
   };
   return (
-    <div className="desk rogue">
+    <>
       <div className="page-title">
         <div>
-          <small>ROGUE LINEAGE</small>
           <h1>Lives, days &amp; silver</h1>
         </div>
         <div className="row">
@@ -194,6 +197,6 @@ export function Rogue() {
         )}
         {!!accounts.length && !filtered.length && <p>No matching accounts.</p>}
       </section>
-    </div>
+    </>
   );
 }

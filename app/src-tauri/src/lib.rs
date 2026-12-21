@@ -15,6 +15,7 @@ mod studio;
 mod cursor;
 mod skies;
 mod skybox;
+mod assist;
 mod rogue;
 mod silver;
 mod transfer;
@@ -49,6 +50,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             skybox::skybox,skybox::skybox_previews,skybox::skybox_panorama,
             cursor::cursor_status, cursor::set_cursor,
+            assist::assist_clients, assist::assist_command, assist::assist_stop,
             glass_effect, rogue::rogue_status, rogue::rescan, rogue::clear_rogue, studio::refresh_titles, studio::player_info, studio::open_rollback, studio::save_script, studio::remove_script, studio::script_status, studio::stop_script,studio::stop_macros,
             transfer::read_legacy, transfer::apply_legacy,
             cmd_accounts::app_version,
@@ -128,6 +130,7 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::ExitRequested { .. } = event {
                 if let Ok(mut s) = app.state::<Shared>().lock() {
+                    assist::assist_stop();
                     s.restore_client_settings();
                     s.automation.shutdown();
                     s.log.info("RAM exiting");

@@ -55,6 +55,20 @@ ram.cc waits for the linked client and optionally for a game join. Missing match
 
 Scripts run with your Windows privileges. Inspect each file and its includes. Re-save after script or interpreter changes. Arguments are stored in plain text. Each script receives RAM_ACCOUNT_ID, RAM_CLIENT_PID and RAM_PLACE_ID. Follow uses place 0. Global hotkeys affect other windows unless your script scopes them to the matching PID. The examples show an F8 tooltip only in the linked client.
 
+## Rogue Lineage tools
+
+Go to Rogue Lineage → Settings and select the account. Each new feature starts off. Only the selected linked game can use the companion. The existing counter reader remains independent. Turn all off disables these tools for this account and stops any run. Nothing binds F2 or F7.
+
+* Hotbar → Find moves reads visible cards from the selected game. Click a card to correct the name or adjust timers and cast ranges. Zero means no timer. Timers are estimated from key presses and clicks, so a failed cast can still start a countdown.
+* In Mana, enable a scale, live percentage or spell ranges. Click Find mana bar with both rails visible. The live percentage appears just above the bar. A dedicated thread samples a narrow strip and sends each changed whole percentage directly to the overlay. It always favors the latest reading. Actual rates depend on the display, Windows and game. The Mana page shows the most recent one-second sample rate and timing. Redraw time measures the app's work through painting and excludes monitor latency. Pick a scanned spell in game to see its ranges. Re-scan both after resizing. Use windowed mode if an exclusive fullscreen window hides the overlay.
+* Automation requires both an enabled tool and Start. Every Set or Learn action gives you four seconds to focus the game and hover over a point. Start gives you four seconds to focus the game. Esc, a focus change, a moved or resized window, or stopping the companion cancels a run. Avoid using other macros at the same time. Start with one round. Check your game's rules before using automation.
+* Snap Trainer uses a spell key and calibrated mana band. Narrow the band with Middle of range. The attempt count measures the input sequence. Optional sound matching checks the Windows playback mix locally for mana dings and cast sounds. Other audio can trigger it. No audio is saved.
+* Alchemy / Smith supports named recipes, hotbar keys, inventory cards, per-step click counts and weapon re-selection. Appraise Sell requires an extra confirmation and clicks the final position twice. Sales can be irreversible. Check the item and positions. The image comparison only checks the learned location and can mistake similar cards.
+* Day Farm cycles through Play, chair, center click, a configurable wait and the menu keys. Times refer to waits rather than verified in-game progress.
+* Discord alerts are optional and use a session-only webhook. Snap Trainer sends progress every 250 attempts. Alchemy / Smith reports completion or an item mismatch. Day Farm reports every 30 minutes of seated waits. A separate switch allows Day Farm alerts to include a picture of the selected game, which can contain names and chat.
+
+Settings, corrected labels and small monochrome inventory samples stay in this PC's WebView storage. Full scan frames are discarded after recognition. The helper is embedded, verified and unpacked on demand. Windows x64, .NET Framework 4.8 and an installed Windows OCR language are required. To test without game input, run the built ramcc.Assist.exe with --test or use --fixture followed by a local screenshot path. Run `node assist/recognition.test.ts` for move recognition checks.
+
 ## Update history
 
 See the [change log](CHANGELOG.md) and [commit history](https://github.com/draxxb/ram.cc/commits/main/). Each published change is recorded in Git. The app never publishes local edits or personal files.

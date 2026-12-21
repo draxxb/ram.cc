@@ -458,6 +458,7 @@ fn tick(app: &AppHandle) {
         });
         recorded += 1;
     }
+    crate::assist::sync(&s);
     crate::rogue::sync_close_monitor(app, &mut s);
     if saved_final || recorded > 0 {
         s.save();

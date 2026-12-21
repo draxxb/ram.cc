@@ -6,7 +6,7 @@ use ram_core::{clientlog::LogFacts, model::RogueReading, platform::ProcKey};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 // Published place IDs for universe 1087859240. Unknown or missing places fail closed.
-fn eligible(f: &LogFacts, expected: Option<u64>, matched_launch: bool) -> bool {
+pub(crate) fn eligible(f: &LogFacts, expected: Option<u64>, matched_launch: bool) -> bool {
     matches!(
         f.place_id,
         Some(3016661674 | 3541987450 | 5208655184 | 12687102410)
