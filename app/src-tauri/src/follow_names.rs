@@ -66,7 +66,7 @@ fn lookup(http: &dyn HttpApi, name: &str, search: bool) -> Result<Vec<String>, S
         }
         http.request(
             "GET",
-            &format!("https://users.roblox.com/v1/users/search?keyword={name}&limit=10"),
+            &format!("https://users.roblox.com/v1/users/search?keyword={name}&limit=100"),
             &[("Accept", "application/json")],
             None,
             5500,
@@ -134,13 +134,89 @@ fn lookup(http: &dyn HttpApi, name: &str, search: bool) -> Result<Vec<String>, S
     if !search {
         result.sort_by_key(|s| variants.iter().position(|v| v.eq_ignore_ascii_case(s)));
     }
-    result.truncate(5);
     Ok(result)
 }
 
+// Optimal string alignment on ASCII usernames. A swapped pair counts as
+// one edit, just like an insertion, deletion or substitution.
+fn edits(typed: &str, candidate: &str) -> usize {
+    let a = typed.as_bytes();
+    let b = candidate.as_bytes();
+    let mut prev: Vec<usize> = (0..=b.len()).collect();
+    let mut older = prev.clone();
+    let mut row = prev.clone();
+    for i in 1..=a.len() {
+        row[0] = i;
+        for j in 1..=b.len() {
+            let replacement = usize::from(!a[i - 1].eq_ignore_ascii_case(&b[j - 1]));
+            row[j] = (prev[j] + 1)
+                .min(row[j - 1] + 1)
+                .min(prev[j - 1] + replacement);
+            if i > 1
+                && j > 1
+                && a[i - 1].eq_ignore_ascii_case(&b[j - 2])
+                && a[i - 2].eq_ignore_ascii_case(&b[j - 1])
+            {
+                row[j] = row[j].min(older[j - 2] + 1);
+            }
+        }
+        std::mem::swap(&mut older, &mut prev);
+        std::mem::swap(&mut prev, &mut row);
+    }
+    prev[b.len()]
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct Matches {
+    names: Vec<String>,
+    correction: Option<String>,
+}
+
+fn rank(typed: &str, mut names: Vec<String>, broad: bool) -> Matches {
+    // Retain Roblox ordering for ties. Never auto-pick one of two people
+    // at equal distance or change an exact match (including case).
+    names.sort_by_cached_key(|s| edits(typed, s));
+    let limit = if typed.len() >= 9 { 2 } else { 1 };
+    if !broad {
+        names.retain(|name| edits(typed, name) <= limit);
+    }
+    let correction = names
+        .first()
+        .filter(|best| {
+            let cost = edits(typed, best);
+            typed.len() >= 5
+                && cost > 0
+                && cost <= limit
+                && names
+                    .get(1)
+                    .is_none_or(|second| edits(typed, second) > cost)
+        })
+        .cloned();
+    names.truncate(5);
+    Matches { names, correction }
+}
+
+fn closest(http: &dyn HttpApi, typed: &str, search: bool) -> Result<Matches, String> {
+    let typed = typed.trim().trim_start_matches('@').to_ascii_lowercase();
+    if !valid(&typed) {
+        return Ok(rank(&typed, vec![], false));
+    }
+    let mut matches = lookup(http, &typed, search)?;
+    // A real name with a missing or unexpected letter may not be among
+    // keyboard-neighbor variants. Search its prefix only on a miss, respecting
+    // the separate public search cooldown. Never auto-fill on a failed lookup.
+    if !search && matches.is_empty() && typed.len() >= 5 {
+        let prefix = &typed[..(typed.len() / 2).max(3)];
+        if let Ok(more) = lookup(http, prefix, true) {
+            matches = more;
+        }
+    }
+    Ok(rank(&typed, matches, search))
+}
+
 #[tauri::command]
-pub async fn username_suggestions(name: String, search: bool) -> Result<Vec<String>, String> {
-    tauri::async_runtime::spawn_blocking(move || lookup(&WinHttp::new(), &name, search))
+pub async fn username_suggestions(name: String, search: bool) -> Result<Matches, String> {
+    tauri::async_runtime::spawn_blocking(move || closest(&WinHttp::new(), &name, search))
         .await
         .map_err(|_| "Roblox lookup unavailable".to_string())?
 }
@@ -149,6 +225,61 @@ pub async fn username_suggestions(name: String, search: bool) -> Result<Vec<Stri
 mod tests {
     use super::*;
     use ram_core::platform::{HttpResponse, NetError};
+    #[test]
+    fn closest_spelling_and_ties() {
+        let names = |items: &[&str]| items.iter().map(|x| x.to_string()).collect();
+        for typo in [
+            "Lightkeepr",
+            "Lightkweeper",
+            "Ligthkeeper",
+            "Lightkzeper",
+            "Lghtkeepre",
+        ] {
+            let r = rank(
+                typo,
+                names(&["LightKnight", "LightKeeper", "Moonlight"]),
+                false,
+            );
+            assert_eq!(r.correction.as_deref(), Some("LightKeeper"), "{typo}");
+        }
+        let r = rank("DrAxx", names(&["Draxz", "draxx", "drxx"]), true);
+        assert_eq!(r.names[0], "draxx");
+        assert!(r.correction.is_none());
+        assert!(rank("draxx", names(&["draxz", "draxy"]), false)
+            .correction
+            .is_none());
+        assert!(rank("drax", names(&["draxx"]), false).correction.is_none());
+        assert!(rank("feigne", names(&["no_match"]), false).names.is_empty());
+        assert!(rank("feigne", names(&["no_match"]), true)
+            .correction
+            .is_none());
+        let many = rank(
+            "builderman",
+            names(&[
+                "numbers",
+                "unrelated",
+                "builderman123",
+                "abcdefgh",
+                "builder",
+                "buidlerman",
+            ]),
+            true,
+        );
+        assert_eq!(many.names[0], "buidlerman");
+        assert_eq!(many.names.len(), 5);
+    }
+
+    #[test]
+    #[ignore = "Tests a public correction without launching a client"]
+    fn public_correction() {
+        let r = closest(&WinHttp::new(), "buidlerman28163", false).unwrap();
+        assert!(r
+            .names
+            .iter()
+            .any(|s| s.eq_ignore_ascii_case("builderman28163")));
+        eprintln!("Unique correction returned: {}", r.correction.is_some());
+    }
+
     struct Fake;
     impl HttpApi for Fake {
         fn request(

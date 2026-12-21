@@ -245,7 +245,7 @@ export const api = {
   refreshAvatars: (force = false) => invoke<void>("refresh_avatars", { force }),
   placeInfo: (placeId: number) => invoke<Game | null>("place_info", { placeId }),
   launch: (ids: number[], placeId: number, jobId: string | null, scripts:number[]) => invoke<void>("launch", { ids, placeId, jobId, scripts }),
-  usernameSuggestions: (name:string,search:boolean) => invoke<string[]>("username_suggestions",{name,search}),
+  usernameSuggestions: (name:string,search:boolean) => invoke<{names:string[]; correction:string|null}>("username_suggestions",{name,search}),
   follow: (ids: number[], username: string, scripts:number[]) => invoke<void>("follow", { ids, username, scripts }),
 
   openBrowser: (id: number) => invoke<string>("open_browser", { id }),

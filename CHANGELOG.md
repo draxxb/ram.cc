@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.3
+
+- Follow now ranks public Roblox usernames by spelling distance and fills in a clear closest match after a short pause. Undo or Escape restores the original spelling.
+- Exact usernames stay unchanged. Short, tied or uncertain matches remain selectable. A correction never launches Roblox on its own.
+
 ## 0.5.2
 
 - Sort accounts inside each group by lives, silver, days, username, Robux or last use. Toggle the direction or return to manual order.

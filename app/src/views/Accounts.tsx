@@ -8,7 +8,7 @@ import { GroupHeader, groupOrder, sortRows, useGroupDrag } from "./Groups";
 import type { GroupLayout } from "../api";
 import { Recent } from "./Recent";
 import { AccountScripts, Welcome, Review, type Request } from "./Glass";
-import { Pause, Coins, Sun, Power, Palette, SlidersHorizontal, Gamepad2, History, Heart, Keyboard, Bookmark, Plus, Download, RefreshCw, Trash2, Globe, KeyRound, Star, Crown, Play, UserPlus, Search, Gauge, Copy, ClipboardPaste, FolderInput, ArrowDownAZ, CookingPot } from "lucide-react";
+import { Pause, Coins, Sun, Power, Palette, SlidersHorizontal, Gamepad2, History, Heart, Keyboard, Bookmark, Plus, Download, RefreshCw, Trash2, Globe, KeyRound, Star, Crown, Play, Search, Gauge, Copy, ClipboardPaste, FolderInput, ArrowDownAZ, CookingPot } from "lucide-react";
 import { api, ago, signInLabel, type Account, type Game } from "../api";
 import { Avatar, Btn, Field, Modal, StatusBadge, Toggle, tone } from "../components";
 import { ContextMenu, type MenuItem } from "../menu";
@@ -528,8 +528,7 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
             <Btn onClick={()=>setScripts(true)}><Keyboard/>AHK</Btn>
           </div>
           <div className="command-row">
-            <UsernameInput value={follow} change={setFollow} submit={doFollow}/>
-            <Btn onClick={doFollow} disabled={!selected.length||!follow.trim()}><UserPlus/>Follow</Btn>
+            <UsernameInput value={follow} change={setFollow} submit={doFollow} disabled={!selected.length}/>
           </div>
         </section>
         <QuickEdit a={one} count={selected.length} hide={hide} show={!!one&&countersVisible(one)} />

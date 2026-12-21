@@ -290,3 +290,8 @@
 .manager .name-options button {display:flex;align-items:center;gap:8px;width:100%;font-size:13px;color:var(--text);background:none;border:0;padding:8px;cursor:pointer;border-radius:8px}
 .manager .name-options button:is(:hover,[aria-selected="true"]) {background:var(--accent-wash);color:var(--accent)}
 .manager .name-options svg {width:14px;height:14px;color:var(--accent);flex:none}
+
+.manager .name-options .correction-line {display:flex; align-items:center; gap:4px; justify-content:space-between}
+.manager .correction-line .hint {overflow-wrap:anywhere}
+.manager .name-options .correction-line button {width:auto;flex:none;color:var(--accent);font-weight:600;font-size:12px}
+.manager .name-options .correction-line button:hover {background:var(--accent-wash)}
