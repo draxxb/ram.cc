@@ -1,0 +1,161 @@
+.sidebar button.brand {
+  border:0; background:none; color:inherit; text-align:left;
+  opacity:1; cursor:pointer; flex-shrink:0;
+}
+.sidebar button.brand:disabled { cursor:default; opacity:1 }
+.shell.slim { grid-template-columns:68px minmax(0,1fr) }
+.slim .sidebar { padding:16px 10px 12px; align-items:center; gap:6px; overflow-x:hidden }
+.slim .brand { padding:1px 0 16px }
+.slim .sidebar :is(.brand b,.nav>span:not(.pip),.version,.glass-control,.grow) {display:none}
+.slim .nav {justify-content:center; position:relative; padding:0; width:42px; height:41px}
+.slim .nav svg {width:19px;height:19px}
+.slim .nav .pip {position:absolute;right:5px;top:6px}
+.slim .vault-pill,.slim .update-pill {padding:10px;justify-content:center}
+.slim .vault-pill svg {width:16px;height:16px}
+.slim .nav[data-tour="nav-diagnostics"] { margin-top:8px }
+.shell .accounts.manager {
+  grid-template-columns:minmax(0,1fr) clamp(338px,32vw,452px);
+  grid-template-rows:auto minmax(0,1fr) auto;
+  padding:14px; gap:11px 14px; container:manager / inline-size;
+}
+.manager .toolbar,.manager .account-tools {
+  grid-column:1; display:flex; align-items:center; gap:8px; padding:10px;
+  border:1px solid var(--border); border-radius:var(--radius); background:var(--surface);
+}
+.manager .toolbar {grid-row:1}
+.manager .table-name {display:flex; align-items:center; gap:8px; font-size:16px; letter-spacing:-.4px; padding-inline:4px}
+.manager .table-name small {font-size:11px; font-weight:600; padding:2px 7px; color:var(--accent);background:var(--accent-wash);border-radius:20px}
+.manager .toolbar .select {max-width:145px}
+.manager .account-tools {grid-row:3;flex-wrap:wrap}
+.manager .hide-names {display:flex;align-items:center;gap:6px;cursor:pointer; font-size:12px;white-space:nowrap; margin:0 auto}
+.hide-names input {accent-color:var(--accent);width:14px;height:14px}
+.manager .list {border-radius:var(--radius); border:1px solid var(--border);background:var(--surface)}
+.manager .account-head,.manager .list .acct {
+  display:grid; grid-template-columns:19px minmax(0,1.36fr) minmax(0,.85fr) minmax(0,1.19fr) 245px;
+  align-items:center; gap:10px; padding:0 13px; font-size:13px; min-height:0;
+}
+.manager .account-head {
+  position:sticky;top:0;z-index:3; height:39px; font-size:12px; font-weight:600;
+  color:var(--muted); background:var(--surface-2); border-bottom:1px solid var(--border)
+}
+.manager .account-head>span:not(:last-child){border-right:1px solid var(--border)}
+.manager .account-head .stat-label {text-align:right;padding-right:4px}
+.manager .group-h {top:39px;padding-left:13px}
+.manager .list .acct {height:41px; font-variant-numeric:tabular-nums}
+[data-density="compact"] .manager .list .acct {height:34px}
+.manager .acct .user-cell,.manager .profile-title,.manager .place-title {
+  display:flex; align-items:center; gap:8px; min-width:0
+}
+.manager .acct .avatar {height:24px;width:24px;border-radius:8px;font-size:10px}
+.manager .user-cell svg,.manager .balance svg {width:13px;height:13px;flex:none}
+.manager .cell {white-space:nowrap;min-width:0;max-width:100%}
+.manager .cell i {opacity:.45;font-style:normal}
+.manager .list .acct .acct-state {display:flex;align-items:center;justify-content:flex-end;flex-direction:row;gap:9px}
+.manager .balance {font-size:11px;white-space:nowrap;color:var(--muted)}
+.manager .acct-state .counters {gap:6px}
+.manager .acct-state .counters>span {font-size:11px}
+.manager .acct-state .badge {font-size:11px;max-width:90px;overflow:hidden;white-space:nowrap}
+.manager .command {
+  grid-column:2;grid-row:1/-1; padding:14px; gap:14px;
+  border:1px solid var(--border); border-radius:var(--radius);
+}
+.command section {display:flex; flex-direction:column; gap:10px; flex:none}
+.command .place-title>svg {width:22px;height:22px;color:var(--accent);flex:none}
+.command .place-title strong {font-size:16px;letter-spacing:-.35px}
+.command .place-title strong .muted {font-size:11px;letter-spacing:0}
+.command .place-title strong,.command .profile-title strong {flex:1}
+.command .place-title .btn {width:31px;height:31px}
+.command .id-pair,.command-row,.bottom-pair {display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.command-row {grid-template-columns:minmax(0,1fr) 106px}
+.command :is(.select,.input,.textarea) {width:100%;min-width:0}
+.command .id-pair label,.command .description {display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted)}
+.command .command-row .primary {font-weight:650}
+.command .command-row .primary svg {fill:currentColor}
+.command .quick-edit {border-top:1px solid var(--border);padding-top:14px;flex:1 0 auto}
+.command .profile-title {font-size:15px;letter-spacing:-.2px}
+.command .profile-title .avatar {height:29px;width:29px;border-radius:9px}
+.command .description {flex:1}
+.command .description textarea {resize:none;flex:1;min-height:65px;line-height:1.45}
+.command .bottom-pair {border-top:1px solid var(--border);padding-top:12px;flex-shrink:0}
+.command .bottom-pair .btn {padding-inline:5px;font-size:12px}
+.details.account-options {padding:0;background:none;border:0;box-shadow:none}
+.game-picker {max-height:65vh; overflow:auto}
+[data-theme="glass"] .shell .manager :is(.toolbar,.account-tools,.list,.command) {
+ background:linear-gradient(137deg,#e4f8ff10,#a7baff03 42%,#4e8bff0b),#09152a99;
+ box-shadow:var(--edge);backdrop-filter:blur(24px) saturate(132%);
+ border-color:#dbebff36;
+}
+[data-theme="glass"] .shell .manager .command {
+ background:radial-gradient(ellipse 99% 64% at 0% 0%,#39e9ff18,transparent),linear-gradient(150deg,#132943aa,#121931ab 65%,#312756aa);
+}
+[data-theme="glass"] .manager .account-head {background:linear-gradient(110deg,#254261f5,#24324cf5);color:#e0efff}
+[data-theme="glass"] .manager .acct.selected {
+ background:linear-gradient(105deg,#19beee58,#42afff41 58%,#8b99ff2a);
+ box-shadow:inset 3px 0 0 var(--accent),inset 0 1px 0 #b0eaff29,inset 0 -1px 0 #b0eaff24;
+}
+[data-theme="glass"] .manager .command :is(.input,.textarea,.select) {background-color:#09172d6b}
+[data-theme="glass"] .manager .btn:disabled {opacity:.6}
+@container (max-width:720px) {
+  .manager .account-head,.manager .list .acct {grid-template-columns:17px minmax(0,1.3fr) minmax(0,.8fr) minmax(0,1fr) 152px;gap:7px;padding:0 9px}
+  .manager .list .acct .acct-state {display:grid;grid-template-columns:auto auto;gap:1px 6px}
+  .manager .list .acct .counters {grid-row:2;grid-column:1/-1;justify-self:end}
+  .manager .list .acct.has-rogue {height:47px}
+}
+@container (max-width:535px) {
+ .manager .account-head,.manager .list .acct {grid-template-columns:16px minmax(0,1.25fr) minmax(0,.7fr) minmax(0,.9fr) 115px;gap:6px}
+ .manager .user-cell .avatar {display:none}
+ .manager .list .acct .acct-state {gap:1px 4px}
+}
+@container manager (max-width:990px) {
+  .manager .toolbar .table-name {display:none}
+  .manager :is(.toolbar,.account-tools) {gap:6px;padding:8px}
+  .manager .account-tools .btn {font-size:12px;padding-inline:8px}
+}
+@media (max-height:730px) {
+  .shell .accounts.manager {padding:9px;gap:8px}
+  .manager .command {padding:10px;gap:9px}
+  .command section {gap:6px}
+  .command .quick-edit,.command .bottom-pair {padding-top:8px}
+  .command .description textarea {min-height:53px}
+  .command :is(.btn,.input,.select) {height:30px}
+  .slim .nav {height:35px}
+}
+
+.counters .silver svg { color:#d1def3; fill:#99b4d628 }
+.counters .silver {gap:4px}
+.counters .currency {margin-left:-1px}
+.acct-state .currency {display:none}
+.manager .acct-state .counters {font-variant-numeric:tabular-nums}
+@container (min-width:721px){
+ .manager .account-head,.manager .list .acct {grid-template-columns:19px minmax(0,1.45fr) minmax(0,.8fr) minmax(0,1.15fr) 295px}
+}
+@container (max-width:720px){
+ .manager .account-head,.manager .list .acct {grid-template-columns:17px minmax(0,1.4fr) minmax(0,.75fr) minmax(0,1fr) 172px}
+}
+@container (max-width:535px){
+ .manager .account-head,.manager .list .acct {grid-template-columns:16px minmax(0,1.32fr) minmax(0,.7fr) minmax(0,.9fr) 137px}
+ .manager .acct-state .counters {gap:3px}
+ .manager .acct-state .counters>span {gap:2px;font-size:10px}
+}
+.command .counters {flex-wrap:wrap;gap:5px}
+.command .counters>span {font-size:12px;padding:5px 7px}
+
+
+.preferences-tabs {display:flex;align-items:center;gap:7px;padding:14px 22px 4px;flex:none}
+.preferences-tabs button {display:flex;align-items:center;gap:8px;background:var(--surface-2);border:1px solid var(--border);color:var(--text);border-radius:var(--radius-sm);cursor:pointer;padding:8px 14px}
+.preferences-tabs svg {width:16px;height:16px}
+.preferences-tabs .active {color:var(--accent);background:var(--accent-wash);border-color:var(--accent)}
+.preferences-tabs + :is(.settings,.desk) {flex:1;min-height:0;height:auto}
+.macro-controls {display:grid;gap:12px;margin-block:16px;padding:14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--hover)}
+.macro-controls .row {flex-wrap:wrap}
+.reads-off {font-size:11px;white-space:nowrap}
+.manager .toolbar > .row.grow {flex:1 1 120px}
+.manager .toolbar .select {flex-shrink:1;min-width:90px}
+[data-theme="glass"] .shell .manager :is(.toolbar,.account-tools,.list) {
+ background:linear-gradient(145deg,#d8fbff17,#ace5ff04 46%,#8f99ff12),rgb(7 15 37 / calc(.18 + var(--glass-tint)*.55));
+}
+[data-theme="glass"] .shell .manager .command {
+ background:radial-gradient(ellipse 99% 64% at 0% 0%,#39e9ff1d,transparent),linear-gradient(155deg,#11203f52,#32295544),rgb(8 15 34 / calc(.13 + var(--glass-tint)*.48));
+}
+@media(max-height:690px){.menu .menu-item{height:26px}.menu .menu-sep{margin-block:3px}}
+

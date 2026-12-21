@@ -1,0 +1,50 @@
+# RAM Glass for Windows
+
+Based on [percosz/RAM v0.4.2](https://github.com/percosz/RAM/releases/tag/v0.4.2), commit c4da7f5feba7fa6e590db76afc5155e5c81a2cf1. Customized December 21, 2026. See LICENSE and NOTICE.md. The separate PlayerRollback utility was supplied by the user and is included unchanged.
+
+## Getting started
+
+Open RAM-Glass.exe. Keep WebView2Loader.dll and the PlayerRollback folder beside it. This unsigned portable build has automatic updates disabled. Run one copy at a time. It uses %LOCALAPPDATA%\RAM Glass for local data.
+
+* Settings → Transfer previews preferences from RAMSettings.ini. The first run automatically loads the neighboring recent games and list limit. Account import is separate. Set up the vault before importing sign-ins.
+* The Recent games clock beside the place name shows names and Place IDs. Choose a row to fill the launch box and clear the previous Job ID. Name lookups use public Roblox game data.
+* Liquid Glass adds transparency controls to the sidebar. Select Clear glass to see through the window. Frosted glass and Windows Acrylic depend on Windows graphics settings.
+* Player Rollback opens the separate unsigned tool. Its build selection applies to every account using those Windows links. See its Readme.txt for restoration steps.
+
+## Accounts
+
+Use the gem to expand the sidebar and access transparency controls. The main table shows Username, Alias, Description and Status. Select one account to edit its alias and description on the right. Account control opens the full settings for that account. The clock opens recent games. Use the bookmark to remember your launch defaults. The AHK button opens scripts for the selected account.
+
+## Rogue Lineage
+
+Right-click one or more accounts and open HUD readings. Switch Lives, Days and Silver independently or use Turn all off for those accounts. The Accounts toolbar’s Pause all button stops every HUD reader. Resume HUD restores the saved per-account choices. Disabling a reading keeps its last confirmed value. The lives and days cells share a small capture region. Disabled digits are skipped, and the silver region is only captured if enabled.
+
+The heart beside the search bar sets default row visibility. Right-click and choose Show counters, Hide counters or Follow heart toggle to override or restore the default. This only controls the display. Hover over a value for its own timestamp.
+
+Turn on Read the in-game counter under Rogue Lineage. Tracking starts off. Launch the account, then keep its game window in front with the bottom-center counter and the bottom-left silver coin visible. The reader requires matching frames and checks the coin before reading the amount. Unreadable silver retains its previous value and time. Hover over the coin for that timestamp. Bring each client to the front to refresh it. Launch & exit is the default schedule. Every new join, including a teleport or a rejoin in the same Roblox process, starts a fresh scan. Ordinary launch scans stop after confirmation or 12 attempts.
+
+For Menu → Play, leave the tracked game in front. The manager uses the pointer position near Menu or Play and checks for the Play and Controls labels in a small lower-left region. It also checks when you switch back to the game. After the start screen disappears, it waits three seconds, then retries while loading, up to 16 seconds apart. This continues until each enabled value has two matching readings, the game closes, or tracking is disabled. The account keeps its previous reading in the meantime. The new reading is labeled Play. A different UI scale or an obscured start screen can prevent detection. A confirmed zero replaces the previous balance. Use Scan again to retry. Select an optional interval for mid-session checks.
+
+Keep RAM Glass running. With the linked Rogue Lineage window in front and its HUD visible, close Roblox normally using its title-bar X or Alt+F4. The manager checks the counter twice at close and saves matching values once the client exits. The reading shows its source. A "Window × (preview)" reading uses a pair from just before the click, up to six seconds old. A canceled close does not immediately save anything. A forced exit, crash, obscured HUD, very quick click or late exit can leave the previous reading in place.
+
+For this feature, a Windows shortcut observer checks for Alt+F4 only while the tracked window is in front. It passes input through and records no keystrokes. A lightweight pointer check helps detect the X. Launch & exit avoids continuous screen capture. Reads still use some CPU and temporary memory.
+
+Clients → Save & close remains available if you want to check that a reading succeeded before closing the game. The client briefly comes to the front. If the HUD is unreadable, the window stays open unless you choose to close without a new reading.
+
+The reader checks small bottom regions for the HUD and start menu in memory. It saves only the last confirmed numbers, source and timestamp per account. Closing the client or disabling tracking preserves the reading. The eraser clears a saved reading. Game logs must identify a matching account and a recognized Rogue Lineage place. The allowlist covers 3016661674, 3541987450, 5208655184 and 12687102410. Different scaling, fonts, overlays, protected frames or minimized windows can prevent or distort a reading. Check the timestamp.
+
+## AutoHotkey
+
+On AHK scripts, select an account and switch on Stop all macros when this account closes to override individual exit preferences for its linked Roblox window. Stop account ends current and pending jobs for that account. Cancel queued only affects that account’s pending jobs. Stop all ends every managed job across accounts. These actions leave separately started scripts alone.
+
+Select an account and use Add AHK. Choose a trusted local script and matching v1 or v2 interpreter. Review profiles at launch, or turn review off to run enabled matches automatically. The launch bar also offers one-time overrides. A place filter applies only to a known launch Place ID.
+
+RAM waits for the linked client and optionally for a game join. Missing matches time out after three minutes. Timing follows the two-second watcher cycle. Stop a waiting or running profile from Session activity. Closing RAM Glass stops managed interpreters.
+
+Scripts run with your Windows privileges. Inspect each file and its includes. Re-save after script or interpreter changes. Arguments are stored in plain text. Each script receives RAM_ACCOUNT_ID, RAM_CLIENT_PID and RAM_PLACE_ID. Follow uses place 0. Global hotkeys affect other windows unless your script scopes them to the matching PID. The examples show an F8 tooltip only in the linked client.
+
+## Source build
+
+This fork updates the Windows shell, React interface, local store, launch profiles, transfer and counter reader. See docs/BUILD.md for upstream prerequisites. Use Rust 1.100, Node 24 with npm and Windows build tools. From the app folder run npm ci and npm run build. Then run cargo build --locked --release -p ram-tauri from the source root. The output is target/release/RAM-Glass.exe.
+
+The supplied build used Windows GNU x64 with MinGW-w64, release LTO off and 16 codegen units. GNU builds require the generated WebView2Loader.dll. The companion is expected at PlayerRollback/PlayerRollback.exe and verified against its supplied SHA-256 hash. Third-party executables and user data are excluded from the source archive.

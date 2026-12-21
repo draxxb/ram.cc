@@ -1,0 +1,200 @@
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { Coins, Heart, Sun, ScanLine, Eraser, ShieldCheck } from "lucide-react";
+import { useApp } from "../store";
+import { Avatar, Btn, Toggle } from "../components";
+import type { Account } from "../api";
+
+const date = (at: number) => new Date(at * 1000).toLocaleString();
+export function Counters({ a }: { a: Account }) {
+  const v = a.rogue;
+  const fields = a.hud_reads;
+  if(!fields.lives && !fields.days && !fields.silver) return <span className="muted reads-off">HUD off</span>;
+  return (
+    <span
+      className="counters"
+      title={v ? "Last confirmed " + date(v.at) : "No confirmed reading"}
+    >
+      {fields.lives&&<span title={v?.lives!=null?"Lives · "+date(v.lives_at??v.at):"No lives reading"}>
+        <Heart /> {v?.lives ?? "–"} {v?.lives === 1 ? "life" : "lives"}
+      </span>}
+      {fields.days&&<span title={v?.days!=null?"Days · "+date(v.days_at??v.at):"No day reading"}>
+        <Sun /> Day {v?.days!=null ? String(v.days).padStart(3, "0") : "–––"}
+      </span>}
+      {fields.silver&&<span className="silver" title={v?.silver_at ? "Silver · " + date(v.silver_at) : "No confirmed silver reading"}>
+        <Coins/> {v?.silver?.toLocaleString() ?? "–"}<span className="currency"> silver</span>
+      </span>}
+    </span>
+  );
+}
+
+export function Rogue() {
+  const { accounts, nameOf, settings, saveSettings, refresh, toast } = useApp();
+  const [state, set] = useState<[string, number | null]>(["", null]);
+  const [query, search] = useState("");
+  const enabled = !!settings?.rogue_enabled;
+  useEffect(() => {
+    if (!enabled) return;
+    const update = () =>
+      invoke<[string, number | null]>("rogue_status")
+        .then(set)
+        .catch(() => {});
+    void update();
+    window.addEventListener("focus", update);
+    return () => window.removeEventListener("focus", update);
+  }, [enabled, accounts, settings?.rogue_once, settings?.rogue_interval]);
+  const active = accounts.find((a) => a.id === state[1]);
+  const filtered = accounts.filter((a) =>
+    [nameOf(a.username), a.alias, a.group]
+      .join(" ")
+      .toLowerCase()
+      .includes(query.toLowerCase()),
+  );
+  const clear = async (id: number) => {
+    try {
+      await invoke("clear_rogue", { id });
+      await refresh();
+      toast("Saved reading cleared.");
+    } catch (e) {
+      toast(String(e), "bad");
+    }
+  };
+  return (
+    <div className="desk rogue">
+      <div className="page-title">
+        <div>
+          <small>ROGUE LINEAGE</small>
+          <h1>Lives, days &amp; silver</h1>
+        </div>
+        <div className="row">
+          <ScanLine size={18} />
+          <span className={enabled ? "good" : "muted"}>
+            {enabled ? "Tracking enabled" : "Tracking off"}
+          </span>
+        </div>
+      </div>
+      <section className="pane">
+        <div className="row">
+          <div className="grow">
+            <Toggle
+              label="Read the in-game counter"
+              checked={enabled}
+              onChange={(rogue_enabled) =>
+                saveSettings({ rogue_enabled }).catch((e) =>
+                  toast(String(e), "bad"),
+                )
+              }
+            />
+          </div>
+          <Toggle
+            label="Show counters on Accounts"
+            checked={settings?.rogue_show ?? (enabled || accounts.some(a => !!a.rogue))}
+            onChange={(rogue_show) => saveSettings({ rogue_show }).catch(e => toast(String(e), "bad"))}
+          />
+          <select
+            className="select"
+            aria-label="Scan schedule"
+            value={
+              settings?.rogue_once
+                ? "once"
+                : String(settings?.rogue_interval ?? 30)
+            }
+            onChange={(e) =>
+              saveSettings(
+                e.target.value === "once"
+                  ? { rogue_once: true }
+                  : {
+                      rogue_once: false,
+                      rogue_interval: Number(e.target.value),
+                    },
+              )
+            }
+          >
+            <option value="once">Launch &amp; exit</option>
+            {[6, 10, 30, 60].map((n) => (
+              <option key={n} value={n}>
+                Launch, every {n}s &amp; exit
+              </option>
+            ))}
+          </select>
+        </div>
+        <p>
+          <b>On launch, rejoin or Play</b> · Bring each Rogue Lineage window to the front with
+          the lives and day counter visible at the bottom center and the silver
+          coin at the bottom left. Two matching readings confirm each value.{" "}
+          {settings?.rogue_once ? "After Play, scanning waits three seconds and retries until all enabled values are confirmed." : ""}
+        </p>
+        <p>
+          <b>On exit</b> · With the counter visible, click the Roblox <b>×</b> or press <b>Alt+F4</b>. A matching pair is saved when the client exits. If the window disappears too quickly, the previous reading stays. Clients → Save &amp; close is also available.
+        </p>
+        <div className="row">
+          <div className="track-state grow">
+            <span className={enabled ? "good" : "muted"}>
+              <ShieldCheck size={17} />
+            </span>
+            <span>
+              {enabled
+                ? (active ? nameOf(active.username) + " · " : "") +
+                  (state[0] || "Waiting for Rogue Lineage")
+                : "Off · saved readings stay available"}
+            </span>
+          </div>
+          <Btn
+            disabled={!enabled}
+            onClick={async () => {
+              try {
+                await invoke("rescan");
+                set(["Ready · switch to Rogue Lineage", null]);
+              } catch (e) {
+                toast(String(e), "bad");
+              }
+            }}
+          >
+            Scan again
+          </Btn>
+        </div>
+        <p className="hint">
+          Right-click an account and choose HUD readings to switch lives, days or silver on and off.
+          Only enabled counters are read in the foreground Rogue Lineage window.
+          Images stay in memory. If the silver amount is hidden, the last confirmed
+          amount stays visible. Hover over the coin to see when it was read.
+        </p>
+      </section>
+      <section className="pane">
+        <div className="row">
+          <h3 className="grow">Last confirmed by account</h3>
+          <input
+            className="input"
+            placeholder="Find account or group"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+        </div>
+        {filtered.map((a) => (
+          <div key={a.id} className="line">
+            <Avatar name={nameOf(a.username)} seed={a.id} src={a.avatar_url} />
+            <div className="grow">
+              <b>{nameOf(a.username)}</b>
+              <div className="hint">
+                {a.rogue ? [a.rogue.source,date(a.rogue.at)].filter(Boolean).join(" · ") : "No reading yet"}
+              </div>
+            </div>
+            <Counters a={a} />
+            <Btn
+              icon
+              title="Clear saved reading"
+              disabled={!a.rogue}
+              onClick={() => clear(a.id)}
+            >
+              <Eraser />
+            </Btn>
+          </div>
+        ))}
+        {!accounts.length && (
+          <p>Add or import an account to see its counters here.</p>
+        )}
+        {!!accounts.length && !filtered.length && <p>No matching accounts.</p>}
+      </section>
+    </div>
+  );
+}

@@ -1,0 +1,1294 @@
+//! Opt-in Rogue Lineage counter. Match four ivory cells and their separator,
+//! normalize dark ink to digit boxes, then require independent matching frames.
+use crate::state::{now, Shared};
+use ram_core::model::HudReads;
+use ram_core::{clientlog::LogFacts, model::RogueReading, platform::ProcKey};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+// Published place IDs for universe 1087859240. Unknown or missing places fail closed.
+fn eligible(f: &LogFacts, expected: Option<u64>, matched_launch: bool) -> bool {
+    matches!(
+        f.place_id,
+        Some(3016661674 | 3541987450 | 5208655184 | 12687102410)
+    ) && f.in_game
+        // Roblox can finish tearing down the old connection AFTER the new
+        // replicator starts. A timing-only teardown on a teleport is ambiguous.
+        && (!f.disconnected || (f.teleporting && f.joins > 1 && f.reason_is_weak))
+        && !f.shutdown
+        && !f.left
+        && !f.changing_place
+        && !f.auth_failed
+        && match (expected, f.user_id) {
+            (Some(a), Some(b)) => a == b,
+            _ => matched_launch,
+        }
+}
+
+struct Frame<'a> {
+    w: usize,
+    h: usize,
+    b: &'a [u8],
+}
+impl Frame<'_> {
+    fn paper(&self, x: usize, y: usize) -> bool {
+        let i = (y * self.w + x) * 4;
+        let (r, g, b) = (self.b[i + 2], self.b[i + 1], self.b[i]);
+        r >= 219 && g >= 206 && b >= 180 && r >= g && g >= b && (9..=61).contains(&(r - b))
+    }
+    fn green(&self, x: usize, y: usize) -> u8 {
+        self.b[(y * self.w + x) * 4 + 1]
+    }
+    fn run(&self, x: usize, y: usize) -> usize {
+        let mut end = x;
+        while end < self.w && self.paper(end, y) {
+            end += 1
+        }
+        end - x
+    }
+    fn cell(&self, x: usize, y: usize, w: usize) -> Option<(usize, usize)> {
+        let mut start = x;
+        while start < self.w && !self.paper(start, y) && start - x <= w {
+            start += 1
+        }
+        let width = self.run(start, y);
+        if width * 4 < w * 3 || width * 4 > w * 5 || start + width >= self.w {
+            return None;
+        }
+        Some((start, width))
+    }
+    fn candidate(&self, x: usize, y: usize, w: usize, flags: HudReads) -> Option<(u8, u16)> {
+        if x == 0 || x + 4 * w >= self.w || y == 0 || y + w >= self.h {
+            return None;
+        }
+        let (b, bw) = self.cell(x + w, y, w)?;
+        if (b - x - w) * 3 < w || b - x - w > w {
+            return None;
+        }
+        let (c, cw) = self.cell(b + bw, y, w)?;
+        let (d, dw) = self.cell(c + cw, y, w)?;
+        if c - b - bw > w / 4 + 1 || d - c - cw > w / 4 + 1 {
+            return None;
+        }
+        let mut digits = [0u8; 4];
+        for (i, (left, width)) in [(x, w), (b, bw), (c, cw), (d, dw)].into_iter().enumerate() {
+            let edge = left + width / 10;
+            let mut top = y;
+            while top > 0 && y - top <= width / 3 && self.paper(edge, top - 1) {
+                top -= 1
+            }
+            if top == 0 || y - top > width / 3 {
+                return None;
+            }
+            let mut bottom = y;
+            while bottom < self.h && bottom - y <= 2 * width && self.paper(edge, bottom) {
+                bottom += 1
+            }
+            let h = bottom - top;
+            if h < width || h * 10 > width * 15 || bottom >= self.h {
+                return None;
+            }
+            if self.green(left - 1, y + h / 2) > 155 || self.green(left + width, y + h / 2) > 155 {
+                return None;
+            }
+            if (i == 0 && flags.lives) || (i > 0 && flags.days) {
+                digits[i] = self.digit(left, top, width, h)?;
+            }
+        }
+        Some((
+            digits[0],
+            100 * digits[1] as u16 + 10 * digits[2] as u16 + digits[3] as u16,
+        ))
+    }
+    fn digit(&self, x: usize, y: usize, w: usize, h: usize) -> Option<u8> {
+        let (mut x0, mut x1, mut y0, mut y1) = (w, 0, h, 0);
+        for dy in 1..h - 1 {
+            for dx in 1..w - 1 {
+                if self.green(x + dx, y + dy) < 160 {
+                    x0 = x0.min(dx);
+                    x1 = x1.max(dx);
+                    y0 = y0.min(dy);
+                    y1 = y1.max(dy)
+                }
+            }
+        }
+        if x1 < x0 || y1 < y0 {
+            return None;
+        }
+        let (iw, ih) = (1 + x1 - x0, 1 + y1 - y0);
+        if ih * 10 < h * 4 || ih * 10 > h * 9 || iw * 10 > w * 8 || iw * 10 > ih * 11 {
+            return None;
+        }
+        if iw * 10 <= ih * 4 {
+            let tall = (x0..=x1).any(|dx| {
+                (y0..=y1)
+                    .filter(|dy| self.green(x + dx, y + *dy) < 168)
+                    .count()
+                    * 5
+                    >= ih * 4
+            });
+            return tall.then_some(1);
+        }
+        // Each row is a five-bit stroke template. Alternative forms cover
+        // common font weights and antialiased corners.
+        let mut grid = [0f32; 45];
+        for gy in 0..9 {
+            for gx in 0..5 {
+                for sy in 0..4 {
+                    for sx in 0..4 {
+                        let dx = (gx * 8 + 2 * sx + 1) * iw / 40;
+                        let dy = (gy * 8 + 2 * sy + 1) * ih / 72;
+                        let ink = (240. - self.green(x + x0 + dx, y + y0 + dy) as f32) / 190.;
+                        grid[gy * 5 + gx] += ink.clamp(0., 1.) / 16.;
+                    }
+                }
+            }
+        }
+        classify(&grid)
+    }
+}
+const TEMPLATES: &[(u8, [u8; 9])] = &[
+    (0, [14, 27, 17, 17, 17, 17, 17, 27, 14]),
+    (0, [14, 17, 17, 17, 17, 17, 17, 17, 14]),
+    (1, [12, 28, 4, 4, 4, 4, 4, 4, 14]),
+    (2, [14, 27, 17, 1, 2, 4, 8, 16, 31]),
+    (2, [14, 17, 1, 1, 2, 4, 8, 16, 31]),
+    (3, [14, 27, 1, 6, 3, 1, 17, 27, 14]),
+    (3, [14, 17, 1, 2, 6, 1, 1, 17, 14]),
+    (4, [2, 6, 6, 10, 10, 18, 31, 2, 2]),
+    (4, [2, 6, 10, 10, 18, 31, 2, 2, 2]),
+    (5, [31, 16, 16, 30, 3, 1, 1, 17, 14]),
+    (5, [31, 16, 16, 30, 17, 1, 1, 17, 14]),
+    (6, [6, 8, 16, 30, 19, 17, 17, 27, 14]),
+    (6, [14, 17, 16, 30, 17, 17, 17, 17, 14]),
+    (7, [31, 1, 2, 2, 4, 4, 8, 8, 8]),
+    (7, [31, 1, 1, 2, 2, 4, 4, 8, 8]),
+    (8, [14, 27, 17, 10, 14, 27, 17, 27, 14]),
+    (8, [14, 17, 17, 17, 14, 17, 17, 17, 14]),
+    (9, [14, 27, 17, 17, 19, 15, 1, 2, 12]),
+    (9, [14, 17, 17, 17, 17, 15, 1, 17, 14]),
+];
+fn classify(grid: &[f32; 45]) -> Option<u8> {
+    let mut scores = [f32::MAX; 10];
+    for (n, rows) in TEMPLATES {
+        let mut cost = 0.;
+        for (i, v) in grid.iter().enumerate() {
+            let ink = ((rows[i / 5] >> (4 - i % 5)) & 1) as f32;
+            cost += (ink - v) * (ink - v);
+        }
+        scores[*n as usize] = scores[*n as usize].min(cost / 45.);
+    }
+    let mut order = [0usize, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+    order.sort_by(|a, b| scores[*a].total_cmp(&scores[*b]));
+    let (a, b) = (order[0], order[1]);
+    (scores[a] < 0.215 && scores[b] - scores[a] > 0.009).then_some(a as u8)
+}
+#[cfg(test)]
+fn read(w: usize, bytes: &[u8]) -> Option<(u8, u16)> {
+    read_enabled(w, bytes, HudReads::default())
+}
+fn read_enabled(w: usize, bytes: &[u8], flags: HudReads) -> Option<(u8, u16)> {
+    if w < 45 || bytes.len() % (4 * w) != 0 {
+        return None;
+    }
+    let h = bytes.len() / (4 * w);
+    let f = Frame { w, h, b: bytes };
+    let mut result = None;
+    for y in 1..h.saturating_sub(8) {
+        let mut x = 1;
+        while x < w.saturating_sub(32) {
+            if !f.paper(x, y) {
+                x += 1;
+                continue;
+            }
+            let n = f.run(x, y);
+            if (8..=48).contains(&n) {
+                if let Some(found) = f.candidate(x, y, n, flags) {
+                    if result.is_some_and(|old| old != found) {
+                        return None;
+                    }
+                    result = Some(found);
+                }
+            }
+            x += n + 1;
+        }
+    }
+    result
+}
+
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+enum PlayPhase {
+    #[default]
+    Normal,
+    StartScreen,
+    Loading,
+}
+
+/// Roblox may reuse the same process and place for several joins. Each
+/// join gets a separate scan budget and no frame from the previous server.
+#[derive(Default)]
+pub struct Budget {
+    joins: u32,
+    phase: PlayPhase,
+    probe_until: i64,
+    collected: Sample,
+    attempts: u8,
+    next: i64,
+    stopped: bool,
+    final_candidate: Option<(u64, u64, RogueReading)>,
+}
+impl Budget {
+    fn sync_join(&mut self, joins: u32, t: i64) -> bool {
+        if self.joins == joins {
+            return false;
+        }
+        let rejoin = self.joins != 0;
+        let after_play = self.phase != PlayPhase::Normal;
+        // Give the old HUD time to disappear after a teleport or quick rejoin.
+        *self = Self {
+            joins,
+            phase: if after_play {
+                PlayPhase::Loading
+            } else {
+                PlayPhase::Normal
+            },
+            next: if rejoin { t + 3 } else { 0 },
+            ..Self::default()
+        };
+        true
+    }
+    fn add_pair(&mut self, pair: Option<Sample>, flags: HudReads) -> bool {
+        if let Some(p) = pair {
+            self.collected.lives = p.lives.or(self.collected.lives);
+            self.collected.days = p.days.or(self.collected.days);
+            self.collected.silver = p.silver.or(self.collected.silver);
+        }
+        self.collected.complete(flags)
+    }
+    pub fn ready(&self, t: i64) -> bool {
+        (self.probe_until > 0 && t <= self.probe_until) || (!self.stopped && t >= self.next)
+    }
+    fn enter_start(&mut self, t: i64) {
+        *self = Self {
+            joins: self.joins,
+            phase: PlayPhase::StartScreen,
+            next: t + 2,
+            ..Self::default()
+        };
+    }
+    fn leave_start(&mut self, t: i64) {
+        self.phase = PlayPhase::Loading;
+        self.next = t + 3;
+        self.probe_until = 0;
+    }
+    fn record(&mut self, t: i64, once: bool, seen: bool, confirmed: bool, interval: u32) {
+        if self.phase == PlayPhase::Loading {
+            if !confirmed {
+                self.attempts = self.attempts.saturating_add(1);
+                self.next = t + if self.attempts <= 4 {
+                    2
+                } else if self.attempts <= 10 {
+                    4
+                } else if self.attempts <= 20 {
+                    8
+                } else {
+                    16
+                };
+                return;
+            }
+            self.phase = PlayPhase::Normal;
+        }
+        self.attempts = self.attempts.saturating_add(1);
+        self.stopped = once && (confirmed || self.attempts >= 12);
+        let wait = if confirmed {
+            interval.clamp(2, 60) as i64
+        } else if seen {
+            2
+        } else if self.attempts < 3 {
+            4
+        } else if self.attempts < 6 {
+            8
+        } else {
+            16
+        };
+        self.next = t + wait;
+        if confirmed {
+            self.attempts = 0;
+        }
+    }
+}
+pub fn reset_account(s: &mut crate::state::AppState, id: u64) {
+    if s.hud.active == Some(id) {
+        s.hud = Default::default();
+    }
+    for w in s
+        .diag
+        .watched
+        .values_mut()
+        .filter(|w| w.account == Some(id))
+    {
+        w.hud = Default::default()
+    }
+    if let Some(m) = s.close_monitor.as_ref() {
+        m.set(
+            s.diag
+                .watched
+                .keys()
+                .filter(|k| target(s, **k).is_some())
+                .copied()
+                .collect(),
+        );
+    }
+}
+pub fn reset_tracking(s: &mut crate::state::AppState) {
+    s.close_monitor = None;
+    s.hud = Default::default();
+    for w in s.diag.watched.values_mut() {
+        w.hud = Default::default();
+    }
+}
+#[tauri::command]
+pub fn rescan(state: State<'_, Shared>) -> Result<(), String> {
+    let mut s = state.lock().map_err(|_| "State unavailable")?;
+    reset_tracking(&mut s);
+    Ok(())
+}
+
+#[derive(Default)]
+pub struct Tracker {
+    pub status: String,
+    last: Option<(ProcKey, u64, u64, Sample)>,
+    due: i64,
+    pub active: Option<u64>,
+}
+impl Tracker {
+    fn reset(&mut self, msg: &str) {
+        self.last = None;
+        if self.status != msg {
+            self.status.clear();
+            self.status.push_str(msg);
+        }
+        self.active = None;
+        self.due = 0;
+    }
+    fn observe(
+        &mut self,
+        k: ProcKey,
+        id: u64,
+        place: u64,
+        value: Option<Sample>,
+        t: i64,
+        interval: u32,
+    ) -> Option<Sample> {
+        self.active = Some(id);
+        let Some(v) = value else {
+            self.reset("HUD not found · keep the counter visible");
+            self.active = Some(id);
+            return None;
+        };
+        let sample = (k, id, place, v);
+        let matched = self
+            .last
+            .filter(|(p, a, g, _)| (*p, *a, *g) == (k, id, place))
+            .and_then(|(_, _, _, prior)| prior.paired(v));
+        let confirmed = matched.is_some();
+        self.last = Some(sample);
+        self.status = if confirmed {
+            "Reading confirmed"
+        } else {
+            "Checking a second frame"
+        }
+        .into();
+        self.due = t + if confirmed {
+            interval.clamp(2, 60) as i64
+        } else {
+            2
+        };
+        matched
+    }
+}
+pub fn target(s: &crate::state::AppState, k: ProcKey) -> Option<(u64, u64)> {
+    if !s.store.settings.rogue_enabled {
+        return None;
+    }
+    let w = s.diag.watched.get(&k)?;
+    let id = w.account?;
+    let a = s.store.account(id)?;
+    if !a.hud_reads.any() || !eligible(&w.facts, a.roblox_user_id, w.browser_tracker_id.is_some()) {
+        return None;
+    }
+    Some((id, w.facts.place_id?))
+}
+
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+struct Sample {
+    lives: Option<u8>,
+    days: Option<u16>,
+    silver: Option<u32>,
+}
+impl Sample {
+    fn any(self) -> Option<Self> {
+        (self.lives.is_some() || self.days.is_some() || self.silver.is_some()).then_some(self)
+    }
+    fn paired(self, other: Self) -> Option<Self> {
+        Self {
+            lives: self.lives.filter(|v| Some(*v) == other.lives),
+            days: self.days.filter(|v| Some(*v) == other.days),
+            silver: self.silver.filter(|v| Some(*v) == other.silver),
+        }
+        .any()
+    }
+    fn complete(self, flags: HudReads) -> bool {
+        (!flags.lives || self.lives.is_some())
+            && (!flags.days || self.days.is_some())
+            && (!flags.silver || self.silver.is_some())
+    }
+    fn reading(self, t: i64, source: &str) -> RogueReading {
+        RogueReading {
+            lives: self.lives,
+            days: self.days,
+            silver: self.silver,
+            lives_at: self.lives.map(|_| t),
+            days_at: self.days.map(|_| t),
+            silver_at: self.silver.map(|_| t),
+            at: t,
+            source: source.into(),
+        }
+    }
+}
+fn capture(key: ProcKey, flags: HudReads) -> Option<Sample> {
+    let mut v = Sample::default();
+    if flags.lives || flags.days {
+        if let Some((l, d)) = ram_win::hud::sample(key, |w, b| read_enabled(w, b, flags)) {
+            v.lives = flags.lives.then_some(l);
+            v.days = flags.days.then_some(d);
+        }
+    }
+    if flags.silver {
+        v.silver = ram_win::hud::silver(key, crate::silver::read)
+    }
+    v.any()
+}
+fn retain_previous(r: &mut RogueReading, old: Option<&RogueReading>) {
+    let Some(old) = old else { return };
+    if r.lives.is_none() {
+        r.lives = old.lives;
+        r.lives_at = old.lives.map(|_| old.lives_at.unwrap_or(old.at))
+    }
+    if r.days.is_none() {
+        r.days = old.days;
+        r.days_at = old.days.map(|_| old.days_at.unwrap_or(old.at))
+    }
+    if r.silver.is_none() {
+        r.silver = old.silver;
+        r.silver_at = old.silver_at
+    }
+}
+fn flags_for(s: &crate::state::AppState, id: u64) -> HudReads {
+    s.store
+        .account(id)
+        .map(|a| a.hud_reads)
+        .unwrap_or(HudReads {
+            lives: false,
+            days: false,
+            silver: false,
+        })
+}
+
+// Never substitute the old reading for a final one. Bound retries so a missing
+// counter can't stall the close flow. The caller requests close only on success.
+fn final_pair(mut next: impl FnMut() -> Option<Sample>, flags: HudReads) -> Option<Sample> {
+    let mut last: Option<Sample> = None;
+    for _ in 0..5 {
+        let current = next();
+        if let (Some(a), Some(b)) = (last, current) {
+            if let Some(pair) = a.paired(b).filter(|v| v.complete(flags)) {
+                return Some(pair);
+            }
+        }
+        last = current;
+    }
+    None
+}
+
+pub fn before_close(app: &AppHandle, key: ProcKey, expected: (u64, u64)) -> Result<bool, String> {
+    use ram_core::platform::WindowApi;
+    let shared = app.state::<Shared>();
+    if ram_win::WinWindows::new(0).focus(key).is_err() {
+        return Ok(false);
+    }
+    let flags = {
+        let s = shared.lock().map_err(|_| "State unavailable")?;
+        flags_for(&s, expected.0)
+    };
+    let final_reading = final_pair(
+        || {
+            std::thread::sleep(std::time::Duration::from_millis(190));
+            {
+                let s = shared.lock().ok()?;
+                if target(&s, key) != Some(expected) || flags_for(&s, expected.0) != flags {
+                    return None;
+                }
+            }
+            capture(key, flags)
+        },
+        flags,
+    );
+    let Some(value) = final_reading else {
+        return Ok(false);
+    };
+    let mut s = shared.lock().map_err(|_| "State unavailable")?;
+    if s.read_only || target(&s, key) != Some(expected) || flags_for(&s, expected.0) != flags {
+        return Ok(false);
+    }
+    let mut saved = s.store.clone();
+    let Some(a) = saved.account_mut(expected.0) else {
+        return Ok(false);
+    };
+    let mut reading = value.reading(now(), "Save & close");
+    retain_previous(&mut reading, a.rogue.as_ref());
+    a.rogue = Some(reading);
+    s.store_file.save(&saved).map_err(|e| e.to_string())?;
+    s.store = saved;
+    if let Some(w) = s.diag.watched.get_mut(&key) {
+        w.hud.stopped = true
+    }
+    s.hud.reset("Final reading saved");
+    s.hud.active = Some(expected.0);
+    drop(s);
+    let _ = app.emit("account-updated", expected.0);
+    Ok(true)
+}
+
+// A hint only requests a check. No click is synthesized and no values are
+// accepted while the two start-menu labels are visible.
+fn set_start_screen(s: &mut AppState, key: ProcKey, id: u64, t: i64) {
+    let Some(w) = s.diag.watched.get_mut(&key) else {
+        return;
+    };
+    let changed = w.hud.phase != PlayPhase::StartScreen;
+    w.hud.enter_start(t);
+    if changed {
+        s.hud.reset("Start screen · waiting for Play");
+        s.hud.active = Some(id);
+    }
+}
+
+pub fn tick(app: &AppHandle) {
+    let shared = app.state::<Shared>();
+    let t = now();
+    let (key, id, place, interval, flags, joins, phase, probe, scan) = {
+        let Ok(mut s) = shared.lock() else { return };
+        if !s.store.settings.rogue_enabled {
+            return;
+        }
+        let pid = ram_win::client_ctl::foreground_pid();
+        let found = s.diag.watched.iter().find_map(|(key, w)| {
+            if !w.hud.ready(t) || Some(key.pid) != pid {
+                return None;
+            }
+            let (id, place) = target(&s, *key)?;
+            Some((*key, id, place))
+        });
+        let Some((key, id, place)) = found else {
+            if s.hud.last.is_none() && s.hud.active.is_none() {
+                s.hud
+                    .reset("Waiting for a linked Rogue Lineage window in front");
+            }
+            return;
+        };
+        if s.hud
+            .last
+            .is_some_and(|(k, i, p, _)| (k, i, p) != (key, id, place))
+        {
+            s.hud.reset("Waiting for the counter")
+        }
+        let budget = &s.diag.watched[&key].hud;
+        let scan = !budget.stopped && t >= budget.next && s.hud.due <= t;
+        let probe = budget.phase != PlayPhase::Normal
+            || budget.probe_until >= t
+            || budget.attempts > 0
+            || (scan && s.store.settings.rogue_once);
+        if !scan && !probe {
+            return;
+        }
+        (
+            key,
+            id,
+            place,
+            s.store.settings.rogue_interval,
+            flags_for(&s, id),
+            s.diag.watched[&key].facts.joins,
+            budget.phase,
+            probe,
+            scan,
+        )
+    };
+    if probe {
+        let screen = ram_win::hud::play_screen(key);
+        if screen == Some(true) || phase == PlayPhase::StartScreen {
+            let Ok(mut s) = shared.lock() else { return };
+            if target(&s, key) != Some((id, place)) || s.diag.watched[&key].facts.joins != joins {
+                return;
+            }
+            if screen == Some(true) {
+                set_start_screen(&mut s, key, id, t);
+            } else if screen == Some(false)
+                && s.diag.watched[&key].hud.phase == PlayPhase::StartScreen
+            {
+                s.diag.watched.get_mut(&key).unwrap().hud.leave_start(t);
+                s.hud.reset("Play · waiting for the HUD to load");
+                s.hud.active = Some(id);
+            }
+            return;
+        }
+    }
+    if !scan {
+        return;
+    }
+    let value = capture(key, flags);
+    let Ok(mut s) = shared.lock() else { return };
+    if target(&s, key) != Some((id, place))
+        || flags_for(&s, id) != flags
+        || s.diag.watched[&key].facts.joins != joins
+        || s.diag.watched[&key].hud.phase != phase
+    {
+        return;
+    }
+    let once = s.store.settings.rogue_once;
+    let confirmed = s.hud.observe(key, id, place, value, t, interval);
+    let Some(w) = s.diag.watched.get_mut(&key) else {
+        return;
+    };
+    // A confirmed life/day pair must never cancel retries for missing silver.
+    let play = phase == PlayPhase::Loading;
+    let ok = if once || play {
+        w.hud.add_pair(confirmed, flags)
+    } else {
+        confirmed.is_some()
+    };
+    w.hud.record(t, once, value.is_some(), ok, interval);
+    let collected = w.hud.collected;
+    if play && !ok {
+        s.hud.due = 0;
+        s.hud.status = "Play · waiting for all enabled counters".into();
+        s.hud.active = Some(id);
+        return;
+    }
+    if w.hud.stopped {
+        s.hud.status = if play && ok {
+            "Play · all enabled counters confirmed"
+        } else if ok {
+            "Saved · all enabled counters confirmed for this join"
+        } else if flags.silver && w.hud.collected.silver.is_none() {
+            "Silver not confirmed · keep the coin visible and choose Scan again"
+        } else {
+            "Paused after 12 attempts · choose Scan again"
+        }
+        .into();
+        s.hud.last = None;
+        s.hud.due = 0;
+    }
+    if !ok && once {
+        s.hud.due = 0;
+    }
+    if let Some(pair) = if play { collected.any() } else { confirmed } {
+        if let Some(a) = s.store.account_mut(id) {
+            let mut r = pair.reading(
+                t,
+                if play {
+                    "Play"
+                } else if once {
+                    "Launch"
+                } else {
+                    "Active"
+                },
+            );
+            retain_previous(&mut r, a.rogue.as_ref());
+            if a.rogue.as_ref().is_some_and(|old| {
+                old.lives == r.lives
+                    && old.days == r.days
+                    && old.silver == r.silver
+                    && t - old.at < 60
+                    && !once
+                    && !play
+            }) {
+                return;
+            }
+            a.rogue = Some(r);
+            s.save();
+            drop(s);
+            let _ = app.emit("account-updated", id);
+        }
+    }
+}
+#[tauri::command]
+pub fn rogue_status(state: State<'_, Shared>) -> Result<(String, Option<u64>), String> {
+    let s = state.lock().map_err(|_| "State unavailable")?;
+    Ok((s.hud.status.clone(), s.hud.active))
+}
+#[tauri::command]
+pub fn clear_rogue(state: State<'_, Shared>, id: u64) -> Result<(), String> {
+    let mut s = state.lock().map_err(|_| "State unavailable")?;
+    if s.read_only {
+        return Err("Read-only store".into());
+    }
+    let mut next = s.store.clone();
+    next.account_mut(id).ok_or("Account unavailable")?.rogue = None;
+    s.store_file.save(&next).map_err(|e| e.to_string())?;
+    s.store = next;
+    for w in s
+        .diag
+        .watched
+        .values_mut()
+        .filter(|w| w.account == Some(id))
+    {
+        w.hud.final_candidate = None;
+    }
+    s.hud.reset("Waiting for the counter");
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn final_scan_requires_two_consecutive_results() {
+        let flags = HudReads::default();
+        let a = Sample {
+            lives: Some(3),
+            days: Some(11),
+            silver: Some(50),
+        };
+        let b = Sample {
+            lives: Some(2),
+            ..a
+        };
+        let mut seq = [Some(a), None, Some(b), Some(b)].into_iter();
+        assert_eq!(final_pair(|| seq.next().flatten(), flags), Some(b));
+        let mut tries = 0;
+        assert_eq!(
+            final_pair(
+                || {
+                    tries += 1;
+                    None
+                },
+                flags
+            ),
+            None
+        );
+        assert_eq!(tries, 5);
+    }
+    #[test]
+    fn same_client_and_place_rejoin_rearms_and_updates_to_zero() {
+        let mut f = LogFacts::default();
+        let line="2026-12-21T08:42:48.000Z,1.000000,0724,6 [FLog::Output] ! Joining game '51e6a897-1176-40ee-ab5b-1effb0ba3dda' place 5208655184 at localhost";
+        let mut b = Budget::default();
+        ram_core::clientlog::parse_line(&mut f, line);
+        assert!(b.sync_join(f.joins, 0));
+        let flags = HudReads::default();
+        let prior = Sample {
+            lives: Some(3),
+            days: Some(11),
+            silver: Some(1293),
+        };
+        assert!(b.add_pair(Some(prior), flags));
+        b.record(2, true, true, true, 30);
+        b.final_candidate = Some((1, 5208655184, prior.reading(2, "Window ×")));
+        assert!(!b.sync_join(f.joins, 6));
+        assert!(!b.ready(6));
+        ram_core::clientlog::parse_line(&mut f, line);
+        assert_eq!(f.joins, 2);
+        assert!(b.sync_join(f.joins, 10));
+        assert!(b.final_candidate.is_none());
+        assert!(!b.ready(11));
+        assert!(b.ready(13));
+        let partial = Sample {
+            lives: Some(2),
+            days: Some(11),
+            silver: None,
+        };
+        for t in 13..20 {
+            assert!(!b.add_pair(Some(partial), flags));
+            b.record(t, true, true, false, 30);
+        }
+        assert!(b.ready(22));
+        let next = Sample {
+            silver: Some(0),
+            ..partial
+        };
+        assert!(b.add_pair(next.paired(next), flags));
+        let mut stored = next.reading(22, "Launch");
+        retain_previous(&mut stored, Some(&prior.reading(2, "Launch")));
+        assert_eq!(
+            (stored.lives, stored.days, stored.silver, stored.silver_at),
+            (Some(2), Some(11), Some(0), Some(22))
+        );
+        b.record(22, true, true, true, 30);
+        assert!(!b.ready(100));
+        assert!(b.sync_join(4, 102));
+        assert!(b.ready(105));
+    }
+    #[test]
+    fn play_waits_beyond_launch_budget_and_keeps_zero() {
+        let flags = HudReads::default();
+        let mut b = Budget::default();
+        b.sync_join(3, 0);
+        b.record(1, true, true, true, 30);
+        assert!(!b.ready(5));
+        b.probe_until = 26;
+        assert!(b.ready(8));
+        assert!(!b.ready(27));
+        b.enter_start(30);
+        assert!(b.ready(32));
+        b.enter_start(300);
+        assert_eq!(b.attempts, 0);
+        b.leave_start(301);
+        assert!(!b.ready(303));
+        assert!(b.ready(304));
+        let mut t = 304;
+        for _ in 0..25 {
+            assert!(b.ready(t));
+            b.record(t, true, false, false, 30);
+            assert!(!b.stopped);
+            t = b.next;
+        }
+        let partial = Sample {
+            lives: Some(2),
+            days: Some(11),
+            silver: None,
+        };
+        assert!(!b.add_pair(Some(partial), flags));
+        b.record(t, true, true, false, 30);
+        let silver = Sample {
+            silver: Some(0),
+            ..Sample::default()
+        };
+        assert!(b.add_pair(Some(silver), flags));
+        let record = b.collected.reading(b.next, "Play");
+        assert_eq!(
+            (record.lives, record.days, record.silver),
+            (Some(2), Some(11), Some(0))
+        );
+        b.record(b.next, true, true, true, 30);
+        assert!(b.stopped);
+        assert_eq!(b.phase, PlayPhase::Normal);
+        b.enter_start(t + 30);
+        assert_eq!(b.collected, Sample::default());
+        b.sync_join(4, t + 31);
+        assert_eq!(b.phase, PlayPhase::Loading);
+    }
+    #[test]
+    fn play_reference_hud() {
+        let Ok(dir) = std::env::var("GLASS_TEST_DIR") else {
+            return;
+        };
+        let get = |n: &str| std::fs::read(std::path::Path::new(&dir).join(n)).unwrap();
+        assert_eq!(read(636, &get("start-hud.bgra")), None);
+        assert_eq!(crate::silver::read(224, &get("start-coin.bgra")), None);
+        assert_eq!(read(636, &get("world-hud.bgra")), Some((2, 11)));
+        assert_eq!(crate::silver::read(224, &get("world-coin.bgra")), Some(0));
+    }
+    #[test]
+    fn once_per_launch_stops_and_limits_retries() {
+        let mut a = Budget::default();
+        assert!(a.ready(0));
+        a.record(0, true, true, false, 30);
+        assert!(!a.ready(1));
+        assert!(a.ready(2));
+        a.record(2, true, true, true, 30);
+        assert!(!a.ready(10000));
+        let mut b = Budget::default();
+        for i in 0..12 {
+            assert!(b.ready(i * 20));
+            b.record(i * 20, true, false, false, 30)
+        }
+        assert!(!b.ready(999));
+        let mut c = Budget::default();
+        c.record(0, false, true, true, 30);
+        assert!(!c.ready(29));
+        assert!(c.ready(30));
+    }
+    #[test]
+    fn screenshot() {
+        let Ok(path) = std::env::var("GLASS_HUD_FIXTURE") else {
+            return;
+        };
+        let b = std::fs::read(path).unwrap();
+        assert_eq!(read(136, &b), Some((3, 10)));
+        let mut frame = vec![0u8; 640 * 224 * 4];
+        for (y, row) in b.chunks_exact(136 * 4).enumerate() {
+            let start = ((y + 114) * 640 + 280) * 4;
+            frame[start..start + row.len()].copy_from_slice(row);
+        }
+        let start = std::time::Instant::now();
+        for _ in 0..200 {
+            assert_eq!(read(640, std::hint::black_box(&frame)), Some((3, 10)))
+        }
+        println!(
+            "HUD: {} bytes, mean {:.1} us per decode on a sample fixture",
+            frame.len(),
+            start.elapsed().as_secs_f64() * 5000.
+        );
+        let mut big = Vec::new();
+        for row in b.chunks_exact(136 * 4) {
+            for _ in 0..2 {
+                for px in row.chunks_exact(4) {
+                    big.extend_from_slice(px);
+                    big.extend_from_slice(px)
+                }
+            }
+        }
+        assert_eq!(read(272, &big), Some((3, 10)));
+        // Replace individual cells with the other real glyphs to exercise ordering and leading zeroes.
+        for (left, target) in [(34, 0), (53, 3), (66, 0), (79, 3)] {
+            let mut v = b.clone();
+            let src = if target == 0 { 53 } else { 34 };
+            for y in 36..50 {
+                let a = (136 * y + left) * 4;
+                let z = (136 * y + src) * 4;
+                v[a..a + 48].copy_from_slice(&b[z..z + 48]);
+            }
+            let expected = match left {
+                34 => (0, 10),
+                53 => (3, 310),
+                66 => (3, 0),
+                _ => (3, 13),
+            };
+            assert_eq!(read(136, &v), Some(expected));
+        }
+        let mut cut = b.clone();
+        for y in 35..52 {
+            cut[(136 * y + 50) * 4..(136 * y + 66) * 4].fill(0)
+        }
+        assert_eq!(read(136, &cut), None);
+        assert_eq!(read(136, &vec![255; b.len()]), None);
+    }
+    #[test]
+    fn restricted_places_and_identity() {
+        let mut f = LogFacts {
+            in_game: true,
+            user_id: Some(42),
+            ..Default::default()
+        };
+        for p in [3016661674, 3541987450, 5208655184, 12687102410] {
+            f.place_id = Some(p);
+            assert!(eligible(&f, Some(42), false))
+        }
+        assert!(!eligible(&f, Some(43), true));
+        f.disconnected = true;
+        assert!(!eligible(&f, Some(42), false));
+        f.teleporting = true;
+        f.joins = 2;
+        f.reason_is_weak = true;
+        assert!(eligible(&f, Some(42), false));
+        f.reason_is_weak = false;
+        assert!(!eligible(&f, Some(42), false));
+        f.disconnected = false;
+        f.changing_place = true;
+        assert!(!eligible(&f, Some(42), true));
+        f.changing_place = false;
+        f.place_id = Some(4111023553);
+        assert!(!eligible(&f, Some(42), true));
+        f.place_id = None;
+        assert!(!eligible(&f, Some(42), true));
+    }
+    #[test]
+    fn readings_cannot_cross_accounts() {
+        let mut state = Tracker::default();
+        let k = ProcKey {
+            pid: 4,
+            start_time: 12,
+        };
+        let a = Some(Sample {
+            lives: Some(3),
+            days: Some(10),
+            silver: None,
+        });
+        assert!(state.observe(k, 1, 3016661674, a, 0, 6).is_none());
+        assert!(state.observe(k, 2, 3016661674, a, 2, 6).is_none());
+        assert_eq!(state.observe(k, 2, 3016661674, a, 4, 6), a);
+        assert!(state.observe(k, 2, 3016661674, None, 10, 6).is_none());
+        assert!(state.observe(k, 2, 3016661674, a, 12, 6).is_none());
+    }
+}
+
+// The monitor arms only for verified, connected Rogue accounts. A tentative
+// pair stays in that process's Watch until Windows confirms the process ended.
+use crate::state::AppState;
+use ram_win::close_events::{Monitor, Signal};
+
+fn quick_pair(key: ProcKey, flags: HudReads) -> Option<Sample> {
+    let a = capture(key, flags)?;
+    std::thread::sleep(std::time::Duration::from_millis(7));
+    a.paired(capture(key, flags)?)
+}
+fn on_close_signal(app: &AppHandle, key: ProcKey, signal: Signal) {
+    let shared = app.state::<Shared>();
+    let (expected, flags, joins) = {
+        let Ok(mut s) = shared.try_lock() else { return };
+        let Some(expected) = target(&s, key) else {
+            return;
+        };
+        if signal == Signal::Unavailable {
+            s.log
+                .warn("Rogue HUD: Alt+F4 observer unavailable. Use X or Save & close.");
+            s.hud.status = "Alt+F4 unavailable · use × or Save & close".into();
+            return;
+        }
+        (
+            expected,
+            flags_for(&s, expected.0),
+            s.diag.watched[&key].facts.joins,
+        )
+    };
+    if signal == Signal::MenuArea || signal == Signal::PlayArea {
+        let start = signal == Signal::PlayArea && ram_win::hud::play_screen(key) == Some(true);
+        let Ok(mut s) = shared.lock() else { return };
+        if target(&s, key) != Some(expected) || s.diag.watched[&key].facts.joins != joins {
+            return;
+        }
+        if start {
+            set_start_screen(&mut s, key, expected.0, now());
+        } else if signal == Signal::MenuArea {
+            // The in-game Menu button may take time to return to the start screen.
+            if let Some(w) = s.diag.watched.get_mut(&key) {
+                w.hud.probe_until = now() + 20;
+            }
+        }
+        return;
+    }
+    let Some(pair) = quick_pair(key, flags) else {
+        return;
+    };
+    let Ok(mut s) = shared.try_lock() else { return };
+    if target(&s, key) != Some(expected) || flags_for(&s, expected.0) != flags {
+        return;
+    }
+    let Some(w) = s.diag.watched.get_mut(&key) else {
+        return;
+    };
+    if w.facts.joins != joins {
+        return;
+    }
+    let source = match signal {
+        Signal::Shortcut => "Alt+F4",
+        Signal::Caption => "Window ×",
+        _ => "Window × (preview)",
+    };
+    if signal == Signal::NearCaption
+        && w.hud
+            .final_candidate
+            .as_ref()
+            .is_some_and(|(_, _, r)| r.source != "Window × (preview)" && now() - r.at <= 2)
+    {
+        return;
+    }
+    w.hud.final_candidate = Some((expected.0, expected.1, pair.reading(now(), source)));
+}
+pub fn sync_close_monitor(app: &AppHandle, s: &mut AppState) {
+    if !s.store.settings.rogue_enabled || s.read_only {
+        s.close_monitor = None;
+        return;
+    }
+    // Run before the watcher asks Budget::ready, even for stopped readers.
+    let t = now();
+    for (key, w) in &mut s.diag.watched {
+        if w.hud.sync_join(w.facts.joins, t)
+            && (s.hud.last.is_some_and(|v| v.0 == *key)
+                || (w.account.is_some() && s.hud.active == w.account))
+        {
+            s.hud.reset("New join · waiting for the HUD");
+        }
+    }
+    let keys = s
+        .diag
+        .watched
+        .keys()
+        .filter(|k| target(s, **k).is_some())
+        .copied()
+        .collect::<Vec<_>>();
+    if keys.is_empty() {
+        s.close_monitor = None;
+        return;
+    }
+    if s.close_monitor.is_none() {
+        let handle = app.clone();
+        s.close_monitor = Monitor::start(move |key, event| on_close_signal(&handle, key, event));
+    }
+    if let Some(m) = s.close_monitor.as_ref() {
+        m.set(keys)
+    }
+}
+fn valid_exit(candidate: &RogueReading, t: i64) -> bool {
+    (0..=if candidate.source.ends_with("(preview)") {
+        6
+    } else {
+        20
+    })
+        .contains(&(t - candidate.at))
+}
+pub fn commit_exit(s: &mut AppState, w: &mut crate::cmd_diag::Watch, t: i64) -> bool {
+    if !s.store.settings.rogue_enabled
+        || s.read_only
+        || w.closed_by_ram
+        || w.hud.joins != w.facts.joins
+    {
+        return false;
+    }
+    let Some((id, place, mut r)) = w.hud.final_candidate.take() else {
+        return false;
+    };
+    if w.account != Some(id) || w.facts.place_id != Some(place) || !valid_exit(&r, t) {
+        return false;
+    }
+    let Some(a) = s.store.account_mut(id) else {
+        return false;
+    };
+    if matches!((a.roblox_user_id,w.facts.user_id),(Some(x),Some(y)) if x!=y)
+        || a.rogue.as_ref().is_some_and(|v| v.at > r.at)
+    {
+        return false;
+    }
+    s.hud.status = format!("Final reading saved · {}", r.source);
+    s.hud.active = Some(id);
+    retain_previous(&mut r, a.rogue.as_ref());
+    a.rogue = Some(r);
+    s.log.info("Rogue HUD: exit reading confirmed");
+    true
+}
+#[cfg(test)]
+mod close_tests {
+    use super::*;
+    #[test]
+    fn silver_requires_matching_samples_and_keeps_its_own_timestamp() {
+        let a = Sample {
+            lives: Some(3),
+            days: Some(11),
+            silver: Some(1430),
+        };
+        let old = a.reading(10, "Launch");
+        let b = Sample {
+            silver: Some(1368),
+            ..a
+        };
+        let mut newer = a.paired(b).unwrap().reading(50, "Alt+F4");
+        retain_previous(&mut newer, Some(&old));
+        assert_eq!(
+            (newer.silver, newer.silver_at, newer.at),
+            (Some(1430), Some(10), 50)
+        );
+    }
+    #[test]
+    fn individual_reads() {
+        for bits in 0..8 {
+            let f = HudReads {
+                lives: bits & 1 != 0,
+                days: bits & 2 != 0,
+                silver: bits & 4 != 0,
+            };
+            let v = Sample {
+                lives: f.lives.then_some(2),
+                days: f.days.then_some(12),
+                silver: f.silver.then_some(0),
+            };
+            assert_eq!(v.any().is_some(), f.any());
+            assert_eq!(v.paired(v), v.any());
+            assert!(v.complete(f));
+            let mut r = v.reading(50, "Launch");
+            let old = Sample {
+                lives: Some(3),
+                days: Some(11),
+                silver: Some(120),
+            }
+            .reading(10, "Launch");
+            retain_previous(&mut r, Some(&old));
+            assert_eq!(r.lives, Some(if f.lives { 2 } else { 3 }));
+            assert_eq!(r.days, Some(if f.days { 12 } else { 11 }));
+            assert_eq!(r.silver, Some(if f.silver { 0 } else { 120 }));
+            assert_eq!(r.silver_at, Some(if f.silver { 50 } else { 10 }));
+        }
+    }
+    #[test]
+    fn stale_caption_and_exit_pairs_expire() {
+        let mut r = Sample::default().reading(5, "Window × (preview)");
+        assert!(valid_exit(&r, 8));
+        assert!(!valid_exit(&r, 14));
+        r.source = "Alt+F4".into();
+        assert!(valid_exit(&r, 14));
+        assert!(!valid_exit(&r, 30));
+    }
+    #[test]
+    #[ignore = "requires a locally opted-in Rogue session and a visible HUD"]
+    fn check_live_hud() {
+        let mut facts = LogFacts::default();
+        let mut tail = ram_core::clientlog::Tail::new(std::env::var_os("GLASS_TEST_LOG").unwrap());
+        let start = std::time::Instant::now();
+        tail.read_new(&mut facts).unwrap();
+        let user = std::env::var("GLASS_TEST_USER").unwrap().parse().unwrap();
+        eprintln!("attached {:?} linked={} place={:?} in_game={} left={} disconnected={} changing={} auth_failed={}",
+          start.elapsed(),facts.user_id==Some(user),facts.place_id,facts.in_game,facts.left,facts.disconnected,facts.changing_place,facts.auth_failed);
+        assert!(eligible(&facts, Some(user), false));
+        let key = ProcKey {
+            pid: std::env::var("GLASS_TEST_PID").unwrap().parse().unwrap(),
+            start_time: std::env::var("GLASS_TEST_FT").unwrap().parse().unwrap(),
+        };
+        let v = ram_win::hud::sample(key, |width, bytes| {
+            let f = Frame {
+                w: width,
+                h: bytes.len() / (4 * width),
+                b: bytes,
+            };
+            let mut paper = 0;
+            for y in 0..f.h {
+                for x in 0..f.w {
+                    if f.paper(x, y) {
+                        paper += 1
+                    }
+                }
+            }
+            eprintln!("region {} x {} ivory pixels {}", width, f.h, paper);
+            read(width, bytes)
+        });
+        eprintln!(
+            "reading: {v:?}, silver pair {:?}",
+            quick_pair(key, HudReads::default())
+        );
+
+        assert!(v.is_some());
+    }
+    #[test]
+    #[ignore = "interactive test with a disposable local HUD window"]
+    fn exercise_window() {
+        let pid = std::env::var("GLASS_TEST_PID").unwrap().parse().unwrap();
+        let start_time = std::env::var("GLASS_TEST_FT").unwrap().parse().unwrap();
+        let key = ProcKey { pid, start_time };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let m = Monitor::start(move |k, sig| {
+            let result = if matches!(
+                sig,
+                Signal::Unavailable | Signal::MenuArea | Signal::PlayArea
+            ) {
+                None
+            } else {
+                quick_pair(k, HudReads::default())
+            };
+            eprintln!("event {sig:?} reading {result:?}");
+            let _ = tx.send((sig, result));
+        })
+        .unwrap();
+        m.set(vec![key]);
+        let procs = ram_win::WinProcesses::new();
+        use ram_core::platform::ProcessApi;
+        let start = std::time::Instant::now();
+        while procs.is_alive(key) && start.elapsed().as_secs() < 120 {
+            std::thread::sleep(std::time::Duration::from_millis(100))
+        }
+        assert!(!procs.is_alive(key));
+        assert!(rx.try_iter().any(|(s, v)| s != Signal::Unavailable
+            && v == Some(Sample {
+                lives: Some(3),
+                days: Some(10),
+                silver: None
+            })));
+    }
+}

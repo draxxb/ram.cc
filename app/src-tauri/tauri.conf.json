@@ -1,0 +1,52 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "RAM Glass",
+  "version": "0.4.2",
+  "identifier": "app.ram.glass",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "RAM Glass",
+        "width": 1240,
+        "height": 780,
+        "minWidth": 960,
+        "minHeight": 610,
+        "resizable": true,
+        "transparent": true,
+        "backgroundColor": "#00000000"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tr.rbxcdn.com https://*.rbxcdn.com; font-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/icon.ico"
+    ],
+    "createUpdaterArtifacts": true,
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk1M0UzODI1NDM4RjBGREMKUldUY0Q0OURKVGcrbFdnR0U4cEtyTm8vRWdUQ1dHTFJnNXA0ZVV6dlUrSFNaNXpGWmZ0bzhFVFoK",
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}
