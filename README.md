@@ -2,7 +2,7 @@
 
 **Made by draxx** · Discord `feigne`
 
-Based on [percosz/RAM v0.4.2](https://github.com/percosz/RAM/releases/tag/v0.4.2), commit c4da7f5feba7fa6e590db76afc5155e5c81a2cf1. Customized December 21, 2026. See LICENSE and NOTICE.md. The optional PlayerRollback companion is distributed separately from this repository.
+Based on /RAM v0.4.2](https://github.com/percosz/RAM/releases/tag/v0.4.2), commit c4da7f5feba7fa6e590db76afc5155e5c81a2cf1. Customized December 21, 2026. See LICENSE and NOTICE.md. The optional PlayerRollback companion is distributed separately from this repository.
 
 ## Getting started
 
