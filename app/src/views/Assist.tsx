@@ -81,6 +81,7 @@ const timing = {
 type Recipe = typeof timing & {
   desired: string;
   margin: number;
+  stayForDays?: boolean;
   name: string;
   sound: boolean;
   middle: number;
@@ -494,6 +495,7 @@ export function Assist({
             mode,
             recipe: mode === "gacha" ? {
               ...o.dayRun, count:r.count, desired:r.desired.trim(), margin,
+              stayForDays: cmd === "start" && r.stayForDays !== false,
               approvedSilver: cmd === "start" && approveRolls ? r.count * 250 : 0,
             } : r,
             point,
@@ -1048,6 +1050,12 @@ export function Assist({
                             <span>{o.slots.find(s=>keys[s.slot]===o.dayRun.key)?.name || "Check the chair slot"}</span>
                           </div>
                           <p>Sit and deselect the chair · {o.dayRun.chairWait} ms chair delay · {o.dayRun.farmWait/1000}s timer · {o.dayRun.menuWait/1000}s between visits</p>
+                          <Toggle
+                            label="Stay seated for days"
+                            hint={`After the last verified roll, stay seated until ${Math.max(0,(o.dayRun.farmWait-margin)/1000)}s after Play while the shield is visible. The test returns immediately.`}
+                            checked={r.stayForDays !== false}
+                            onChange={(stayForDays) => change({stayForDays})}
+                          />
                           <p>Start on Play facing Xenyari. Choose each creature yourself. Leave the pointer unlocked while ram.cc checks payment and opens inventory with the backtick key.</p>
                         </div>
                         <div className="row assist-wrap">
@@ -1061,7 +1069,7 @@ export function Assist({
                         </div>
                         <div className="row assist-wrap">
                           <Btn disabled={!pid || locked} onClick={()=>action("testNpc")}><MousePointer2/> Test NPC click</Btn>
-                          <span className="hint">Tests Menu after 7s. If blocked, choose the creature yourself and release the mouse for a retry. No purchase.</span>
+                          <span className="hint">Choose the creature in game within 35s. This test selects Bye on a verified offer and tries Menu. No purchase.</span>
                         </div>
                         <p className="hint">Keep scrolls visible. A missing shield, unclear result or target match ends the run. A chime means Menu is still blocked. Check for Play and return manually if needed. Esc or changing focus stops all input, including Menu.</p>
                       </>

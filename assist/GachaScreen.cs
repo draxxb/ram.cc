@@ -45,6 +45,27 @@ static class GachaScreen {
         if(navy<size*size*0.95||cuffRows<Math.Max(2,size/12))return null;
         return new Point(sumX/navy,chin+size*2/3);
     }
+    // Front view through the blue spawn shield. A lavender cuff sits
+    // under a dark sleeve, opposite a bright epaulet and a pale blue face.
+    static Point? Front(byte[] pixels,int w,int h,int mid,int top,int size,int height,int count){
+        if(size<30||size>98||height<3||height>size*0.39||count<size*2||
+           top<size*4||mid<size*4||mid+size>=w)return null;
+        int navy=0,face=0,shoulder=0;
+        for(int y=top-size*4;y<top;y++){
+            int rise=top-y;
+            for(int x=mid-size*4;x<mid+size/3;x++){
+                int i=(y*w+x)*4,b=pixels[i],g=pixels[i+1],r=pixels[i+2];
+                int offset=mid-x;
+                if(rise<=size*1.3&&offset<=size/3&&Uniform(pixels,i)&&b<180)navy++;
+                if(rise>=size*1.35&&rise<=size*3.7&&offset>=size*.55&&offset<=size*2.55&&
+                   r>100&&b>=207&&g>r+8&&g>=155&&b>g+13)face++;
+                if(rise>=size*1.25&&rise<=size*3.2&&offset>=size*1.5&&offset<=size*3.8&&
+                   b>=210&&g>=212&&r>=195)shoulder++;
+            }
+        }
+        if(navy<size*size*.38||face<size*size*.24||shoulder<size*size*.018)return null;
+        return new Point(mid,top-size*2/3);
+    }
     public static Point? Npc(Bitmap crop){
         int w=crop.Width,h=crop.Height;
         var pixels=DayScreen.Pixels(crop);
@@ -65,6 +86,12 @@ static class GachaScreen {
                 }
             }
             int size=r-l+1,mid=(l+r)/2;
+            var front=Front(pixels,w,h,mid,t,size,d-t,count);
+            if(front.HasValue){
+                if(found.HasValue)return null;
+                found=front;
+                continue;
+            }
             if(size<16||size>180||d-t<size/5||d-t>size*17/10||count<size*2)continue;
             int extent=size*17/10;
             if(mid-extent<0||mid+extent>=w||d+size/2>=h)continue;
@@ -214,6 +241,18 @@ static class GachaScreen {
                 if(Menu(b)!=new Point(44,24))throw new Exception("Hovered Menu missed");
                 g.Clear(Color.SlateGray);
                 if(Menu(b).HasValue)throw new Exception("Plain gray area mistaken for Menu");
+            }
+        }
+        using(var b=new Bitmap(480,340)){
+            using(var g=Graphics.FromImage(b)){
+                g.Clear(Color.DimGray);
+                g.FillRectangle(Brushes.MidnightBlue,285,160,59,90);
+                g.FillRectangle(Brushes.LightSkyBlue,230,106,52,42);
+                g.FillRectangle(Brushes.White,184,147,29,6);
+                using(var cuff=new SolidBrush(Color.FromArgb(173,140,240)))g.FillRectangle(cuff,290,250,50,7);
+                if(Npc(b)!=new Point(314,217))throw new Exception("Tinted sleeve missed");
+                g.FillRectangle(Brushes.DimGray,184,147,29,6);
+                if(Npc(b).HasValue)throw new Exception("Missing epaulet");
             }
         }
         using(var b=new Bitmap(320,240)){

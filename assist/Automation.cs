@@ -21,6 +21,7 @@ class Recipe {
     public string desired="";
     public int approvedSilver=0;
     public int margin=30000;
+    public bool stayForDays=false;
     public int playWait=3000,chairWait=500,farmWait=110000,menuWait=15000;
     public int low=0,high=0,gHold=200,gGap=20,chargeWait=500,rest=100;
     public bool weapons=false,nudge=false,sound=false;

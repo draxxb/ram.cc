@@ -80,6 +80,13 @@ partial class Automation {
     string phase="";
     int lastSeconds=-1,misses;
     long nextShield;
+    long choiceStarted=-1,hiddenSince=-1;
+    bool WaitingForOffer {get{return choiceStarted>=0&&spawn.ElapsedMilliseconds-choiceStarted<35000;}}
+    bool ShopReady(){
+        if(Worker.GetAsyncKeyState(1)<0||misses!=0||!OfferVisible()||!Shield())return false;
+        Guard(175);
+        return Worker.GetAsyncKeyState(1)>=0&&misses==0&&OfferVisible()&&Shield();
+    }
     sealed class EndVisit:Exception {
         public readonly bool resume;
         public EndVisit(string reason,bool repeat=false):base(reason){resume=repeat;}
@@ -95,7 +102,12 @@ partial class Automation {
             if(!scanningBag&&spawn.ElapsedMilliseconds>=nextShield){
                 misses=Shield()?0:misses+1;
                 nextShield=spawn.ElapsedMilliseconds+145;
-                if(misses>=2)throw new EndVisit("Shield no longer confirmed");
+                // The player's prompt temporarily obscures the center of the shield.
+                // While waiting, tolerate short gaps without moving the mouse or paying.
+                if(misses==0)hiddenSince=-1;
+                else if(hiddenSince<0)hiddenSince=spawn.ElapsedMilliseconds;
+                if(misses>=2&&(!WaitingForOffer||spawn.ElapsedMilliseconds-hiddenSince>=3000))
+                    throw new EndVisit("Shield no longer confirmed");
             }
             int seconds=(Remaining+999)/1000;
             if(lastSeconds!=seconds){
@@ -205,7 +217,7 @@ partial class Automation {
     }
     void Meet(){
         Phase("Locating Xenyari");
-        long until=spawn.ElapsedMilliseconds+3600;
+        long until=spawn.ElapsedMilliseconds+8500;
         Point? last=null;
         string failure="Xenyari not visible · show the head and uniform";
         while(spawn.ElapsedMilliseconds<until){
@@ -225,16 +237,25 @@ partial class Automation {
                 continue;
             }
             Aim(p.Value);Guard(140);
-            var check=LocateNpc();
-            if(Cursor.Position!=p.Value)throw new EndVisit("Pointer moved before NPC click · unlock the cursor");
+            // Shield particles and pointer animation can obscure the uniform for a few frames.
+            // Keep the cursor still. A different location always requires a fresh acquisition.
+            Point? check=null;
+            for(int attempt=0;attempt<6&&spawn.ElapsedMilliseconds<until;attempt++){
+                if(attempt>0)Guard(85);
+                if(Cursor.Position!=p.Value||!Worker.Owns(p.Value))
+                    throw new EndVisit("Pointer moved before NPC click · unlock the cursor");
+                check=LocateNpc();
+                if(check.HasValue)break;
+            }
             if(!check.HasValue||!SameNpc(p.Value,check.Value)){
                 failure="Lost Xenyari on hover · adjust camera";
                 last=null;continue;
             }
             RequireShield();
             if(Remaining<MinimumForRoll)throw new EndVisit("Not enough time for interaction",true);
-            if(Cursor.Position!=p.Value||!Worker.Owns(p.Value))throw new EndVisit("NPC click interrupted");
+            if(!LocateMenu().HasValue||Cursor.Position!=p.Value||!Worker.Owns(p.Value))throw new EndVisit("NPC click interrupted");
             Tap(1,95);
+            choiceStarted=spawn.ElapsedMilliseconds;
             Phase("Clicked Xenyari");
             Guard(450);
             return;
@@ -260,7 +281,7 @@ partial class Automation {
         var box=GachaScreen.OfferBox(window);
         while(Remaining>MinimumForRoll){
             Guard(240);
-            if(Worker.GetAsyncKeyState(1)<0||!OfferVisible())continue;
+            if(!ShopReady())continue;
             using(var expected=Worker.Region(box)){
                 // Tie the OCR finding to the exact frame used at click time.
                 if(!ReadFrame(expected,GachaScreen.Offer))continue;
@@ -270,6 +291,7 @@ partial class Automation {
                 using(var now=Worker.Region(box))
                     if(!GachaScreen.SameOffer(expected,now)||!Worker.Owns(p))continue;
                 RequireShield();
+                choiceStarted=-1;
                 Aim(p);Guard(95);
                 using(var now=Worker.Region(box)){
                     if(!GachaScreen.SameOffer(expected,now)||Cursor.Position!=p||!Worker.Owns(p)||
@@ -284,23 +306,45 @@ partial class Automation {
         }
         throw new EndVisit("No verified offer before cutoff",true);
     }
-    void ExitShop(){
-        if(!OfferVisible())return;
-        Phase("Closing Xenyari’s offer");
+    void TestShop(){
+        if(m.cmd!="testNpc"||plan.AutoPay)throw new Exception("Use Test NPC click for this check");
+        Phase("Test · choose the creature in game · waiting for the offer");
+        long end=choiceStarted+35000;
         var box=GachaScreen.OfferBox(window);
-        using(var expected=Worker.Region(box)){
-            if(!ReadFrame(expected,GachaScreen.Offer))throw new EndVisit("Reopening after dialogue",true);
-            var p=new Point(box.Left+310,box.Top+126);
+        while(spawn.ElapsedMilliseconds<end&&Remaining>4500){
+            Guard(200);
+            if(!ShopReady())continue;
+            using(var expected=Worker.Region(box)){
+                if(!ReadFrame(expected,GachaScreen.Offer))continue;
+                var bye=new Point(box.Left+310,box.Top+126);
+                RequireShield();
+                if(!Worker.Owns(bye)||Worker.GetAsyncKeyState(1)<0)continue;
+                choiceStarted=-1;
+                Aim(bye);Guard(140);
+                using(var now=Worker.Region(box)){
+                    if(!GachaScreen.SameOffer(expected,now)||Cursor.Position!=bye||
+                       !Worker.Owns(bye)||Worker.GetAsyncKeyState(1)<0)continue;
+                    RequireShield();
+                    Tap(1,95);
+                }
+            }
+            Guard(600);
+            if(VerifiedOffer())throw new EndVisit("Test · Bye unconfirmed · no payment");
+            throw new EndVisit("Test · selected Bye · no payment");
+        }
+        throw new EndVisit("Test · no verified offer · no payment");
+    }
+    // Spend the unused part of this visit seated. The clock starts at Play,
+    // so loading, the shop and inventory checks all count towards the same limit.
+    void FinishRoll(string reason,bool repeat=false){
+        if(r.stayForDays&&m.cmd=="start"&&!plan.Pending&&Remaining>300){
+            Phase(reason+" · staying seated for days");
             RequireShield();
-            Aim(p);Guard(100);
-            using(var now=Worker.Region(box)){
-                if(!GachaScreen.SameOffer(expected,now)||Cursor.Position!=p||!Worker.Owns(p))
-                    throw new EndVisit("Dialogue changed");
-                Tap(1,70);
+            while(Remaining>300){
+                Guard(Math.Min(500,Remaining-300));
             }
         }
-        Guard(450);
-        if(VerifiedOffer())throw new EndVisit("Dialogue still open",true);
+        throw new EndVisit(reason,repeat);
     }
     void Visit(){
         Phase("Waiting for spawn protection");
@@ -314,9 +358,8 @@ partial class Automation {
         Sit();
         if(m.cmd=="testNpc"){
             Meet();
-            Phase("Test click sent · returning to Menu without paying");
-            Guard(6500);
-            throw new EndVisit("NPC click sent · check for dialogue · no payment");
+            TestShop();
+            return;
         }
         var current=Inventory();
         if(target.Length>=3&&current.Contains(target))throw new EndVisit("Already have "+r.desired);
@@ -333,6 +376,7 @@ partial class Automation {
             if(plan.AutoPay)Phase("Verifying 250 silver payment");
             int after=Balance(plan.AutoPay?5000:Math.Max(0,Remaining-4500),start);
             if(!plan.Debit(after))throw new EndVisit("Unexpected balance · check your silver");
+            choiceStarted=-1;
             done=plan.Paid;
             Guard(650);
             var updated=Inventory();
@@ -341,12 +385,16 @@ partial class Automation {
             baseline=updated;
             plan.Result(reward==target);
             string result="Received "+reward;
-            if(plan.Found)throw new EndVisit("Found "+r.desired);
-            if(!plan.CanContinue)throw new EndVisit(result+(plan.Paid>=plan.Limit?" · roll limit":" · low silver"));
-            if(Remaining<MinimumForRoll+5000)throw new EndVisit(result+" · refreshing chair",true);
+            if(plan.Found)FinishRoll("Found "+r.desired);
+            if(!plan.CanContinue)FinishRoll(result+(plan.Paid>=plan.Limit?" · roll limit":" · low silver"));
+            if(Remaining<MinimumForRoll+5000)FinishRoll(result+" · refreshing chair",true);
             Phase(result);
             Guard(450);
-            ExitShop();
+            if(VerifiedOffer()){
+                Phase("Payment verified · waiting for the previous shop to close");
+                while(Remaining>MinimumForRoll+5000&&OfferVisible())Guard(250);
+                if(OfferVisible())throw new EndVisit("Shop still open · no repeat charge");
+            }
         }
     }
     string Gacha(){
@@ -372,7 +420,7 @@ partial class Automation {
         Slot(r.key);
         plan=m.cmd=="testNpc"?new RollSession(1,0,""):new RollSession(r.count,r.approvedSilver,target);
         for(;;){
-            spawn=null;misses=0;nextShield=0;lastSeconds=-1;
+            spawn=null;choiceStarted=hiddenSince=-1;misses=0;nextShield=0;lastSeconds=-1;
             int paidBefore=plan.Paid;
             PlayDay();
             string reason;

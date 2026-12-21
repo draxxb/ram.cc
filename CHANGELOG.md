@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.11
+
+- Stay seated for days keeps the unused time after a verified Gacha roll, with the same early return deadline. Turn it off per account.
+- Test NPC click waits for your creature choice and selects Bye only on the verified Xenyari offer. Regular Gacha keeps the approved Auto Pay path separate. A lingering offer cannot trigger a second charge.
+- While waiting for the player, brief gaps in shield visibility pause shop input. The helper rechecks the shield before proceeding.
+- Added a front view check for Xenyari when the shield tints the uniform blue.
+
 ## 0.5.10
 
 - Return to Menu lets you retry after an interruption without starting Play or interacting with the shop.
