@@ -224,6 +224,10 @@ partial class Automation {
             Guard(120);
             if(Remaining<MinimumForRoll)throw new EndVisit("Not enough time for interaction",true);
             if(misses!=0)continue;
+            CheckDayReminder();
+            // The player may have opened the ordinary shop during acquisition.
+            // Payment still requires a fresh match and the normal approval.
+            if(OfferVisible()&&VerifiedOffer()){choiceStarted=spawn.ElapsedMilliseconds;return;}
             var p=LocateNpc();
             if(!p.HasValue){last=null;continue;}
             if(!Worker.Owns(p.Value))throw new EndVisit("Another window covers Xenyari");
@@ -260,6 +264,15 @@ partial class Automation {
             Guard(450);
             return;
         }
+        // The chair can hide the uniform. Leave the pointer alone while
+        // the player opens the shop or a delayed response finishes loading.
+        Phase("Waiting for Xenyari · click the NPC if needed");
+        choiceStarted=spawn.ElapsedMilliseconds;
+        while(WaitingForOffer&&Remaining>MinimumForRoll){
+            Guard(200);
+            CheckDayReminder();
+            if(ShopReady()&&VerifiedOffer())return;
+        }
         throw new EndVisit(failure);
     }
     // The only dialogue read before payment is the ordinary shop panel.
@@ -281,6 +294,7 @@ partial class Automation {
         var box=GachaScreen.OfferBox(window);
         while(Remaining>MinimumForRoll){
             Guard(240);
+            CheckDayReminder();
             if(!ShopReady())continue;
             using(var expected=Worker.Region(box)){
                 // Tie the OCR finding to the exact frame used at click time.
@@ -319,49 +333,77 @@ partial class Automation {
             if(Worker.GetAsyncKeyState(1)<0)continue;
             using(var expected=Worker.Region(box)){
                 if(!ReadFrame(expected,GachaScreen.Receipt))continue;
-                // Keep the OCR-verified frame. Only this exact receipt may be
-                // retried, even if a new offer appears at the same position.
-                for(int attempt=0;attempt<3;attempt++){
-                    if(Remaining<1500)throw new EndVisit("Receipt still open · check Bye");
-                    Phase("Closing receipt · Bye "+(attempt+1)+"/3");
-                    RequireShield();
-                    var close=new Point(box.Left+(attempt==0?252:248),box.Top+126);
-                    if(!Worker.Owns(close)||Worker.GetAsyncKeyState(1)<0)
-                        throw new EndVisit("Receipt covered or mouse held · check Bye");
-                    using(var now=Worker.Region(box))
-                        if(!GachaScreen.SameReceipt(expected,now))
-                            throw new EndVisit("Receipt changed before Bye · check dialogue");
-                    Aim(close);Guard(135);
-                    RequireShield();
-                    using(var now=Worker.Region(box)){
-                        if(Cursor.Position!=close||!Worker.Owns(close)||Worker.GetAsyncKeyState(1)<0||
-                           !GachaScreen.SameReceipt(expected,now))
-                            throw new EndVisit("Receipt or pointer changed · check Bye");
-                        Tap(1,105);
-                    }
-                    // Two clear frames confirm dismissal. A flicker never
-                    // authorizes another click or counts as a closed panel.
-                    Guard(460);
-                    int clear=0;
-                    for(int sample=0;sample<3;sample++){
-                        if(sample>0)Guard(155);
-                        using(var now=Worker.Region(box)){
-                            if(GachaScreen.SameReceipt(expected,now)){clear=0;continue;}
-                            if(++clear<2)continue;
-                            // Bright scenery can pass the cheap ink check after
-                            // the panel disappears. Confirm labels with OCR.
-                            if(GachaScreen.SameOffer(now,now)&&ReadFrame(now,GachaScreen.Offer))
-                                throw new EndVisit("Shop changed after Bye · check dialogue");
-                            if(GachaScreen.SameReceipt(now,now)&&ReadFrame(now,GachaScreen.Receipt))
-                                throw new EndVisit("Receipt changed after Bye · check dialogue");
-                            return true;
-                        }
-                    }
-                }
-                throw new EndVisit("Bye unconfirmed after 3 clicks · check dialogue");
+                DismissBye(expected,false);
+                return true;
             }
         }
         return false;
+    }
+    void DismissBye(Bitmap expected,bool returningNow){
+        var box=GachaScreen.OfferBox(window);
+        Action<int> pause=returningNow?(Action<int>)Wait:Guard;
+        // Keep the OCR-verified frame. Only this exact dialogue may be
+        // retried, even if a new offer appears at the same position.
+        for(int attempt=0;attempt<3;attempt++){
+            if(!returningNow&&Remaining<1500)throw new EndVisit("Menu cutoff · closing Bye");
+            Report("Closing Xenyari dialogue · Bye "+(attempt+1)+"/3",true);
+            if(returningNow)Check();else RequireShield();
+            var close=new Point(box.Left+(attempt==0?252:248),box.Top+126);
+            if(!Worker.Owns(close)||Worker.GetAsyncKeyState(1)<0)
+                throw new Exception("Dialogue covered or mouse held · check Bye");
+            using(var now=Worker.Region(box))
+                if(!GachaScreen.SameReceipt(expected,now))
+                    throw new Exception("Dialogue changed before Bye · check dialogue");
+            Aim(close);pause(135);
+            if(returningNow)Check();else RequireShield();
+            using(var now=Worker.Region(box)){
+                if(Cursor.Position!=close||!Worker.Owns(close)||Worker.GetAsyncKeyState(1)<0||
+                   !GachaScreen.SameReceipt(expected,now))
+                    throw new Exception("Dialogue or pointer changed · check Bye");
+                Tap(1,105);
+            }
+            // Two clear frames confirm dismissal. A flicker never
+            // authorizes another click or counts as a closed panel.
+            pause(460);
+            int clear=0;
+            for(int sample=0;sample<3;sample++){
+                if(sample>0)pause(155);
+                using(var now=Worker.Region(box)){
+                    if(GachaScreen.SameReceipt(expected,now)){clear=0;continue;}
+                    if(++clear<2)continue;
+                    // Bright scenery can pass the cheap ink check after
+                    // the panel disappears. Confirm labels with OCR.
+                    if(GachaScreen.SameOffer(now,now)&&GachaScreen.Offer(now))
+                        throw new Exception("Shop changed after Bye · check dialogue");
+                    if(GachaScreen.SameReceipt(now,now)&&GachaScreen.KnownBye(now))
+                        throw new Exception("Dialogue changed after Bye · check dialogue");
+                    return;
+                }
+            }
+        }
+        throw new Exception("Bye unconfirmed after 3 clicks · check dialogue");
+    }
+    long nextReminder;
+    void CheckDayReminder(){
+        if(spawn.ElapsedMilliseconds<nextReminder||Worker.GetAsyncKeyState(1)<0)return;
+        nextReminder=spawn.ElapsedMilliseconds+550;
+        Check();
+        using(var b=Worker.Region(GachaScreen.OfferBox(window))){
+            if(!GachaScreen.SameReceipt(b,b)||!ReadFrame(b,GachaScreen.DayReminder))return;
+            choiceStarted=-1;
+            DismissBye(b,false);
+            FinishRoll("Xenyari · wait for the next day · no purchase");
+        }
+    }
+    // Menu cannot work with a shop panel open. This final check also covers
+    // early exits (including failed NPC acquisition) and the Menu-only command.
+    bool ClearBeforeMenu(){
+        Check();
+        using(var b=Worker.Region(GachaScreen.OfferBox(window))){
+            if(!GachaScreen.KnownBye(b))return false;
+            DismissBye(b,true);
+            return true;
+        }
     }
     void TestShop(){
         if(m.cmd!="testNpc"||plan.AutoPay)throw new Exception("Use Test NPC click for this check");
@@ -370,6 +412,7 @@ partial class Automation {
         var box=GachaScreen.OfferBox(window);
         while(spawn.ElapsedMilliseconds<end&&Remaining>4500){
             Guard(200);
+            CheckDayReminder();
             if(!ShopReady())continue;
             using(var expected=Worker.Region(box)){
                 if(!ReadFrame(expected,GachaScreen.Offer))continue;
@@ -488,13 +531,14 @@ partial class Automation {
         Slot(r.key);
         plan=m.cmd=="testNpc"?new RollSession(1,0,""):new RollSession(r.count,r.approvedSilver,target);
         for(;;){
-            spawn=null;choiceStarted=hiddenSince=-1;misses=0;nextShield=0;lastSeconds=-1;
+            nextReminder=0;spawn=null;choiceStarted=hiddenSince=-1;misses=0;nextShield=0;lastSeconds=-1;
             int paidBefore=plan.Paid;
             PlayDay();
             string reason;
             bool repeat=false;
             try{Visit();reason="Finished";}
             catch(EndVisit e){reason=e.Message;repeat=e.resume&&plan.CanContinue&&plan.Paid>paidBefore;}
+            if(ClearBeforeMenu()){repeat=false;reason+=" · dismissed Bye";}
             ReturnToMenu(reason);
             if(!repeat&&plan.Pending)return reason+" · check silver and inventory before restarting · "+menuResult;
             if(!repeat)return reason+" · "+plan.Paid+" verified · "+plan.Paid*RollSession.Price+" silver · "+menuResult;

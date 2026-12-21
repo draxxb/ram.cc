@@ -197,18 +197,25 @@ static class GachaScreen {
         return Normalize(body)=="xenyarithisoneisafinescrollwhydontyoulearnfromit" &&
             Normalize(close)=="bye";
     }
-    public static bool Receipt(Bitmap b){
-        if(b.Width!=480||b.Height!=144||!SameReceipt(b,b))return false;
-        // Windows OCR can skip a short centered word at a single scale.
-        // Always require both the delivery message and the centered Bye.
+    public static bool IsDayReminder(string body,string close){
+        return Normalize(body)=="xenyariyoushouldexaminethescrollmorethoroughlybeforecomingback" &&
+            Normalize(close)=="bye";
+    }
+    public static bool DayReminder(Bitmap b){return SingleBye(b,IsDayReminder);}
+    public static bool Receipt(Bitmap b){return SingleBye(b,IsReceipt);}
+    public static bool KnownBye(Bitmap b){
+        return SingleBye(b,(body,button)=>IsDayReminder(body,button)||IsReceipt(body,button));
+    }
+    static bool SingleBye(Bitmap b,Func<string,string,bool> matches){
+        if(!SameReceipt(b,b))return false;
         var message=new Rectangle(7,4,466,96);
         string body=ReadLabel(b,message);
-        if(!IsReceipt(body,"Bye")){
+        if(!matches(body,"Bye")){
             body=ReadLabel(b,message,4);
-            if(!IsReceipt(body,"Bye"))return false;
+            if(!matches(body,"Bye"))return false;
         }
-        return IsReceipt(body,ReadLabel(b,new Rectangle(210,110,60,30)))||
-            IsReceipt(body,ReadLabel(b,new Rectangle(190,110,100,30),4));
+        return matches(body,ReadLabel(b,new Rectangle(210,110,60,30)))||
+            matches(body,ReadLabel(b,new Rectangle(190,110,100,30),4));
     }
     static readonly Rectangle[] OfferLabels={
         new Rectangle(12,9,420,46),new Rectangle(83,116,66,22),new Rectangle(345,116,39,22)
@@ -275,6 +282,9 @@ static class GachaScreen {
         const string receipt="Xenyari This one is a fine scroll. Why don't you learn from it?";
         if(!IsReceipt(receipt,"Bye")||IsReceipt(text,"Bye")||IsReceipt(receipt,"I'll pay")||
            IsReceipt("","Bye")||IsOffer(receipt,"I'll pay","Bye"))throw new Exception("Receipt mismatch");
+        const string reminder="Xenyari You should examine the scroll more thoroughly before coming back.";
+        if(!IsDayReminder(reminder,"Bye")||IsReceipt(reminder,"Bye")||IsDayReminder(receipt,"Bye")||
+           IsDayReminder(reminder,"Pay")||IsDayReminder(text,"Bye"))throw new Exception("Day reminder mismatch");
         using(var panel=new Bitmap(480,144)){
             using(var g=Graphics.FromImage(panel)){
                 g.Clear(Color.FromArgb(32,32,32));

@@ -407,6 +407,9 @@ partial class Automation {
             }
             var pointer=Cursor.Position;
             if(retry.Ready(now,pointer,Worker.GetAsyncKeyState(1)<0,canTry)){
+                // A delayed response may appear after the initial Menu check.
+                // Reacquire Menu and its pointer only after Bye is gone.
+                if(gacha&&world&&ClearBeforeMenu())continue;
                 var p=LocateMenu();
                 if(p.HasValue&&Worker.Owns(p.Value)&&Cursor.Position==pointer&&Worker.GetAsyncKeyState(1)>=0){
                     Aim(p.Value);Wait(105);
@@ -473,6 +476,7 @@ partial class Automation {
             }
             if(gacha&&m.cmd=="returnMenu"){
                 if(!InWorld()&&!FindPlay().HasValue)throw new Exception("Show the game HUD or Play first");
+                ClearBeforeMenu();
                 ReturnToMenu("Manual return");
                 end=menuResult;
             }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.14
+
+- Gacha recognizes Xenyari’s reminder to examine the previous scroll. It dismisses the centered Bye, skips payment and uses the remaining seated time when enabled.
+- If the chair hides Xenyari, the player can open the shop during a 35-second wait. Gacha and the manual return button check for a recognized single Bye before Menu and on retries. A day reminder never counts as a scroll delivery.
+
 ## 0.5.13
 
 - Gacha aims closer to the centered Bye on the delivery receipt and confirms dismissal across two frames. It can retry a missed click twice while the same receipt remains visible. There is no payment retry.

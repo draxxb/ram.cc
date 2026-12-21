@@ -1052,11 +1052,11 @@ export function Assist({
                           <p>Sit and deselect the chair · {o.dayRun.chairWait} ms chair delay · {o.dayRun.farmWait/1000}s timer · {o.dayRun.menuWait/1000}s between visits</p>
                           <Toggle
                             label="Stay seated for days"
-                            hint={`After the last verified roll, stay seated until ${Math.max(0,(o.dayRun.farmWait-margin)/1000)}s after Play while the shield is visible. The test returns immediately.`}
+                            hint={`After the last verified roll, stay seated until ${Math.max(0,(o.dayRun.farmWait-margin)/1000)}s after Play while the shield is visible. A day reminder closes with Bye and uses the same timer. The test returns immediately.`}
                             checked={r.stayForDays !== false}
                             onChange={(stayForDays) => change({stayForDays})}
                           />
-                          <p>Start on Play facing Xenyari. Choose each creature yourself. Keep the pointer unlocked. After payment, ram.cc checks the receipt and tries the centered Bye up to three times before reading inventory.</p>
+                          <p>Start on Play facing Xenyari. If the chair hides him, click him once when prompted. Choose each creature yourself. Keep the pointer unlocked. After payment, ram.cc checks the receipt and tries the centered Bye up to three times before reading inventory.</p>
                         </div>
                         <div className="row assist-wrap">
                           <Btn disabled={!pid || locked} onClick={()=>action("inspectNpc")}><ScanLine/> Check NPC &amp; shield</Btn>
@@ -1065,7 +1065,7 @@ export function Assist({
                         </div>
                         <div className="row assist-wrap">
                           <Btn disabled={!pid || locked} onClick={()=>action("returnMenu")}>Return to Menu</Btn>
-                          <span className="hint">From the game HUD, retry Menu only. No Play, NPC or shop input.</span>
+                          <span className="hint">Dismiss a recognized single Bye before Menu. No Play or payment.</span>
                         </div>
                         <div className="row assist-wrap">
                           <Btn disabled={!pid || locked} onClick={()=>action("testNpc")}><MousePointer2/> Test NPC click</Btn>
