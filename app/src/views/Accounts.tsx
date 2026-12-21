@@ -16,7 +16,7 @@ const ROGUE_LINEAGE = 3016661674;
 
 function matches(a: Account, q: string): boolean {
   if (!q) return true;
-  const s = q.toLowerCase();
+  const s = q;
   return [a.username, a.alias, a.display_name, a.group, a.notes, ...a.tags].some((v) => v.toLowerCase().includes(s));
 }
 
@@ -94,8 +94,19 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
   const hide = !!snap?.settings.hide_usernames;
   const showCounters = snap?.settings.rogue_show ?? (!!snap?.settings.rogue_enabled || accounts.some(a => !!a.rogue));
 
-  const groups = useMemo(() => Array.from(new Set(accounts.map((a) => a.group).filter(Boolean))).sort((x, y) => x.localeCompare(y)), [accounts]);
-  const visible = useMemo(() => accounts.filter((a) => matches(a, q) && (!group || a.group === group)), [accounts, q, group]);
+  const selectedIds = useMemo(() => new Set(selected), [selected]);
+  const groupCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const { group } of accounts) {
+      if (group) counts.set(group, (counts.get(group) ?? 0) + 1);
+    }
+    return counts;
+  }, [accounts]);
+  const groups = useMemo(() => Array.from(groupCounts.keys()).sort((x, y) => x.localeCompare(y)), [groupCounts]);
+  const visible = useMemo(() => {
+    const search = q.toLowerCase();
+    return !group && !search ? accounts : accounts.filter(a => (!group || a.group === group) && matches(a, search));
+  }, [accounts, q, group]);
   const grouped = useMemo(() => {
     const m = new Map<string, Account[]>();
     for (const a of visible) { const k = a.group || ""; if (!m.has(k)) m.set(k, []); m.get(k)!.push(a); }
@@ -106,7 +117,7 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
   const vaultConfigured = !!snap?.vault.configured;
   const includeMain = !!snap?.settings.include_main_in_batch;
   const selectable = useMemo(() => visible.filter((a) => includeMain || !a.is_main).map((a) => a.id), [visible, includeMain]);
-  const allOn = selectable.length > 0 && selectable.every((id) => selected.includes(id));
+  const allOn = selectable.length > 0 && selectable.every((id) => selectedIds.has(id));
   const someOn = selected.length > 0 && !allOn;
 
   // Dev hook for screenshots: RAM_START_DIALOG=add|import opens a dialog.
@@ -140,18 +151,18 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
       const i = ids.indexOf(anchor.current), j = ids.indexOf(a.id);
       if (i >= 0 && j >= 0) { const [s, t] = i < j ? [i, j] : [j, i]; setSelected(ids.slice(s, t + 1)); return; }
     }
-    if (e.ctrlKey) { setSelected(selected.includes(a.id) ? selected.filter((x) => x !== a.id) : [...selected, a.id]); }
+    if (e.ctrlKey) { setSelected(selectedIds.has(a.id) ? selected.filter((x) => x !== a.id) : [...selected, a.id]); }
     else setSelected([a.id]);
     anchor.current = a.id;
   };
   const toggle = (a: Account) => {
-    setSelected(selected.includes(a.id) ? selected.filter((x) => x !== a.id) : [...selected, a.id]);
+    setSelected(selectedIds.has(a.id) ? selected.filter((x) => x !== a.id) : [...selected, a.id]);
     anchor.current = a.id;
   };
   const toggleAll = () => setSelected(allOn ? [] : selectable);
   const toggleGroup = (list: Account[]) => {
     const ids = list.filter((a) => includeMain || !a.is_main).map((a) => a.id);
-    const on = ids.length > 0 && ids.every((id) => selected.includes(id));
+    const on = ids.length > 0 && ids.every((id) => selectedIds.has(id));
     setSelected(on ? selected.filter((id) => !ids.includes(id)) : Array.from(new Set([...selected, ...ids])));
   };
 
@@ -234,7 +245,7 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
   };
   const onRowPointerDown = (a: Account, e: React.PointerEvent) => {
     if (e.button !== 0 || q || (e.target as HTMLElement).closest(".check")) return;
-    const ids = selected.includes(a.id) && selected.length > 1 ? selected : [a.id];
+    const ids = selectedIds.has(a.id) && selected.length > 1 ? selected : [a.id];
     dragRef.current = { ids, startX: e.clientX, startY: e.clientY, active: false, over: null, after: false };
     const move = (ev: PointerEvent) => {
       const d = dragRef.current; if (!d) return;
@@ -276,8 +287,8 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
   // ---- right-click menu ------------------------------------------------------
   const openMenu = (a: Account, e: React.MouseEvent) => {
     e.preventDefault();
-    const ids = selected.includes(a.id) ? selected : [a.id];
-    if (!selected.includes(a.id)) setSelected([a.id]);
+    const ids = selectedIds.has(a.id) ? selected : [a.id];
+    if (!selectedIds.has(a.id)) setSelected([a.id]);
     setMenu({ x: e.clientX, y: e.clientY, ids });
   };
   const updateReads=async(list:Account[],patch:Partial<Account["hud_reads"]>)=>{
@@ -289,7 +300,8 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
     }catch(e){toast(String(e),"bad");await refresh()}
   };
   const menuItems = (ids: number[]): MenuItem[] => {
-    const list = accounts.filter((a) => ids.includes(a.id));
+    const menuIds = new Set(ids);
+    const list = accounts.filter((a) => menuIds.has(a.id));
     const a = list.length === 1 ? list[0]! : null;
     const n = list.length;
     const showing = list.every(countersVisible);
@@ -379,7 +391,7 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
         {groups.length > 0 && (
           <select className="select" value={group} onChange={(e) => setGroup(e.target.value)}>
             <option value="">All groups ({accounts.length})</option>
-            {groups.map((g) => <option key={g} value={g}>{g} ({accounts.filter((a) => a.group === g).length})</option>)}
+            {groups.map((g) => <option key={g} value={g}>{g} ({groupCounts.get(g)})</option>)}
           </select>
         )}
         <Btn className="pause-hud" title={snap?.settings.rogue_enabled?"Pause HUD readings for every account":"Enable HUD readings using each account's saved switches"}
@@ -407,7 +419,7 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
           <div className="empty"><div>No accounts match.</div></div>
         ) : grouped.map(([g, list]) => {
           const gIds = list.filter((a) => includeMain || !a.is_main).map((a) => a.id);
-          const gOn = gIds.length > 0 && gIds.every((id) => selected.includes(id));
+          const gOn = gIds.length > 0 && gIds.every((id) => selectedIds.has(id));
           return (
             <div key={g || "__none"}>
               {(groups.length > 0) && (
@@ -422,7 +434,7 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
               {list.map((a) => {
                 const ls = launchStatus[a.id];
                 const sub = subtitle(a, hide, ls);
-                const on = selected.includes(a.id);
+                const on = selectedIds.has(a.id);
                 const dropCls = drag?.active && drag.over === a.id && !drag.ids.includes(a.id) ? (drag.after ? "drop-after" : "drop-before") : "";
                 const moving = drag?.active && drag.ids.includes(a.id);
                 return (

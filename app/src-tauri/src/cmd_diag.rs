@@ -217,7 +217,6 @@ fn tick(app: &AppHandle) {
     let mut seen_exited: Vec<AccountId> = Vec::new();
 
     // New clients.
-    let logs = logs_dir();
     let mut new_watch = Vec::new();
     for p in &snapshot {
         if s.diag.watched.contains_key(&p.key) {
@@ -227,9 +226,15 @@ fn tick(app: &AppHandle) {
         let account = s.clients.link_for_process(p.key).map(|l| l.account);
         new_watch.push((p.key, started, account));
     }
+    // Build these lists once per watcher pass. Most ticks have no new
+    // clients or missing logs, so skip the path copies entirely.
+    let need_logs = !new_watch.is_empty() || s.diag.watched.values().any(|w| w.tail.is_none());
+    let logs = if need_logs { logs_dir() } else { None };
+    let mut taken: Vec<PathBuf> = if logs.is_some() {
+        s.diag.watched.values().filter_map(|w| w.tail.as_ref().map(|t| t.path.clone())).collect()
+    } else { Vec::new() };
+    let mut trackers: Vec<String> = s.diag.launches.iter().map(|l| l.browser_tracker_id.clone()).collect();
     for (key, started, account) in new_watch {
-        let taken: Vec<PathBuf> = s.diag.watched.values().filter_map(|w| w.tail.as_ref().map(|t| t.path.clone())).collect();
-        let trackers: Vec<String> = s.diag.launches.iter().map(|l| l.browser_tracker_id.clone()).collect();
         let mut tail = None;
         let mut btid = None;
         let mut account = account;
@@ -238,10 +243,12 @@ fn tick(app: &AppHandle) {
                 if let Some(tr) = &tracker {
                     if let Some(pos) = s.diag.launches.iter().position(|l| &l.browser_tracker_id == tr) {
                         let l = s.diag.launches.remove(pos);
+                        trackers.remove(pos);
                         account = Some(l.account);
                         s.clients.assign(key, l.account);
                     }
                 }
+                taken.push(path.clone());
                 btid = tracker;
                 tail = Some(Tail::new(path));
             }
@@ -264,18 +271,22 @@ fn tick(app: &AppHandle) {
     let keys: Vec<ProcKey> = s.diag.watched.keys().copied().collect();
     let mut assign = Vec::new();
     let mut reads = Vec::new();
+    let mut by_user = HashMap::new();
+    if s.diag.watched.values().any(|w| w.account.is_none()) {
+        for a in &s.store.accounts {
+            if let Some(uid) = a.roblox_user_id { by_user.entry(uid).or_insert(a.id); }
+        }
+    }
     for key in &keys {
-        let taken: Vec<PathBuf> = s.diag.watched.values().filter_map(|w| w.tail.as_ref().map(|t| t.path.clone())).collect();
-        let trackers: Vec<String> = s.diag.launches.iter().map(|l| l.browser_tracker_id.clone()).collect();
-        let by_user: Vec<(u64, AccountId)> = s.store.accounts.iter().filter_map(|a| a.roblox_user_id.map(|u| (u, a.id))).collect();
-        let closing = s.diag.closing.clone();
+        let closing = s.diag.closing.contains(&key.pid);
         let Some(w) = s.diag.watched.get_mut(key) else { continue };
-        if closing.contains(&key.pid) {
+        if closing {
             w.closed_by_ram = true;
         }
         if w.tail.is_none() && alive.contains(key) {
             if let Some(dir) = &logs {
                 if let Some((path, tracker)) = find_log(dir, w.started, 10, &taken, &trackers) {
+                    taken.push(path.clone());
                     w.browser_tracker_id = tracker;
                     w.tail = Some(Tail::new(path));
                 }
@@ -298,7 +309,7 @@ fn tick(app: &AppHandle) {
             }
             if w.account.is_none() {
                 if let Some(uid) = w.facts.user_id {
-                    if let Some((_, id)) = by_user.iter().find(|(u, _)| *u == uid) {
+                    if let Some(id) = by_user.get(&uid) {
                         w.account = Some(*id);
                         assign.push((*key, *id));
                     }
@@ -321,14 +332,13 @@ fn tick(app: &AppHandle) {
         }
     }
     // Pending launches whose tracker just showed up in a watched log.
-    let pending: Vec<(AccountId, String)> = s.diag.launches.iter().map(|l| (l.account, l.browser_tracker_id.clone())).collect();
     let mut late = Vec::new();
     for key in &keys {
         if let Some(w) = s.diag.watched.get(key) {
             if w.account.is_none() {
                 if let Some(b) = &w.browser_tracker_id {
-                    if let Some((acc, _)) = pending.iter().find(|(_, t)| t == b) {
-                        late.push((*key, *acc, b.clone()));
+                    if let Some(launch) = s.diag.launches.iter().find(|l| &l.browser_tracker_id == b) {
+                        late.push((*key, launch.account, b.clone()));
                     }
                 }
             }
