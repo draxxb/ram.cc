@@ -8,7 +8,7 @@ import { GroupHeader, groupOrder, sortRows, useGroupDrag } from "./Groups";
 import type { GroupLayout } from "../api";
 import { Recent } from "./Recent";
 import { AccountScripts, Welcome, Review, type Request } from "./Glass";
-import { Pause, Coins, Sun, Power, Palette, SlidersHorizontal, Gamepad2, History, Heart, Keyboard, Bookmark, Plus, Download, RefreshCw, Trash2, Globe, KeyRound, Star, Crown, Play, Search, Gauge, Copy, ClipboardPaste, FolderInput, ArrowDownAZ, CookingPot } from "lucide-react";
+import { Check, Pause, Coins, Sun, Power, Palette, SlidersHorizontal, Gamepad2, History, Heart, Keyboard, Bookmark, Plus, Download, RefreshCw, Trash2, Globe, KeyRound, Star, Crown, Play, Search, Gauge, Copy, ClipboardPaste, FolderInput, ArrowDownAZ, CookingPot } from "lucide-react";
 import { api, ago, signInLabel, type Account, type Game } from "../api";
 import { Avatar, Btn, Field, Modal, StatusBadge, Toggle, tone } from "../components";
 import { ContextMenu, type MenuItem } from "../menu";
@@ -66,6 +66,7 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
   const [dialog, setDialog] = useState<Dialog>(null);
   const [placeId, setPlaceId] = useState(snap?.settings.saved_place ?? "");
   const [jobId, setJobId] = useState("");
+  const [pickFollow, setPickFollow] = useState<string|null>(null);
   const [follow, setFollow] = useState("");
   const [review,setReview]=useState<Request|null>(null);
   const [mode,setMode]=useState("default");
@@ -207,11 +208,16 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
     if (needCookieVault()) return;
     await start(ids,pid,choices=>api.launch(ids, pid, jobId.trim() || null,choices));
   };
-  const doFollow = async () => {
-    if (!selected.length) { toast("Select an account to launch.", "warn"); return; }
-    if (!follow.trim()) { toast("Enter a username to follow.", "warn"); return; }
+  const doFollow = async (target: string, ids = selected) => {
+    if (!ids.length) {
+      setPickFollow(target);
+      return;
+    }
     if (needCookieVault()) return;
-    await start(selected,0,choices=>api.follow(selected, follow,choices));
+    await start(ids,0,async choices=>{
+      await api.follow(ids, target, choices);
+      toast("Joining @" + target + " with " + ids.length + (ids.length === 1 ? " account…" : " accounts…"));
+    });
   };
   const openBrowser = async (id: number) => {
     try { const note = await api.openBrowser(id); if (note) toast(note); } catch (e) { toast(String(e), "bad"); }
@@ -526,8 +532,9 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
             <Btn onClick={()=>setScripts(true)}><Keyboard/>AHK</Btn>
           </div>
           <div className="command-row">
-            <UsernameInput value={follow} change={setFollow} submit={doFollow} disabled={!selected.length}/>
+            <UsernameInput value={follow} change={setFollow} submit={doFollow} hasSource={!!selected.length}/>
           </div>
+          {follow.trim() && !selected.length && <div className="follow-hint">Click Follow to choose a launch account.</div>}
         </section>
         <QuickEdit a={one} count={selected.length} hide={hide} show={!!one&&countersVisible(one)} />
         <div className="bottom-pair">
@@ -535,6 +542,11 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
           <Btn disabled={!one} onClick={()=>setControls(true)}><SlidersHorizontal/>Account control</Btn>
         </div>
       </aside>
+      {pickFollow && <FollowPicker target={pickFollow} cancel={()=>setPickFollow(null)} confirm={id=>{
+        setSelected([id]);
+        setPickFollow(null);
+        void doFollow(pickFollow,[id]);
+      }}/>}
       {showGames&&<Modal title="Recent games" onClose={()=>setShowGames(false)}><div className="game-picker"><Recent compact active={placeId} pick={id=>{choosePlace(id);setShowGames(false)}}/></div></Modal>}
       {scripts&&<Modal title="AHK scripts" onClose={()=>setScripts(false)}>
         {one?<AccountScripts id={one.id} manage={()=>go("scripts")}/>:<Btn onClick={()=>go("scripts")}><Keyboard/>Manage AHK scripts</Btn>}
@@ -674,4 +686,38 @@ function Details({ a, onOpenBrowser, onCheck, onRemove }: { a: Account; onOpenBr
       <div><Btn kind="danger" sm onClick={onRemove}><Trash2 />Remove account</Btn></div>
     </>
   );
+}
+
+function FollowPicker({target, cancel, confirm}: {
+  target: string; cancel: () => void; confirm: (id: number) => void;
+}) {
+  const { accounts, nameOf, settings } = useApp();
+  const [query, search] = useState("");
+  const [id, pick] = useState<number | null>(null);
+  const shown = accounts.filter(a =>
+    [nameOf(a.username), settings?.hide_usernames ? "" : a.alias, a.group]
+      .join(" ").toLowerCase().includes(query.trim().toLowerCase())
+  );
+  const chosen = shown.find(a => a.id === id);
+  return <Modal title={"Follow @" + target} onClose={cancel} footer={<>
+    <Btn onClick={cancel}>Cancel</Btn>
+    <Btn kind="primary" disabled={!chosen} onClick={()=>{ if (chosen) confirm(chosen.id); }}>
+      Follow @{target}
+    </Btn>
+  </>}>
+    <div>Choose which of your accounts will join this player.</div>
+    <input className="input" autoFocus placeholder="Search accounts or groups" aria-label="Search accounts or groups"
+      value={query} onChange={e=>{search(e.target.value);pick(null)}}/>
+    <div className="follow-picker" role="group" aria-label="Launch account">
+      {shown.map(a=><button key={a.id} type="button" aria-pressed={id===a.id} onClick={()=>pick(a.id)}>
+        <Avatar seed={a.id} name={nameOf(a.username)} src={settings?.hide_usernames ? null : a.avatar_url}/>
+        <span className="grow ellipsis">{nameOf(a.username)}
+          <small className="muted ellipsis">{[settings?.hide_usernames ? "" : a.alias,a.group].filter(Boolean).join(" · ")}</small>
+        </span>
+        <small className="muted">{a.client_pid ? "In game" : !a.has_cookie ? "Sign in needed" : ""}</small>
+        {id===a.id && <Check size={16}/>}
+      </button>)}
+      {!shown.length && <p className="muted">No matching accounts</p>}
+    </div>
+  </Modal>;
 }

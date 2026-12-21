@@ -10,6 +10,32 @@ fn valid(name: &str) -> bool {
     (3..=20).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
+// A held key can turn a doubled letter into three or more. Generate
+// every shorter run, keeping the other letters intact and trying the
+// least destructive change first.
+fn shorten_runs(name: &str) -> Vec<String> {
+    let bytes = name.as_bytes();
+    let mut out = Vec::new();
+    let mut first = 0;
+    while first < bytes.len() {
+        let mut end = first + 1;
+        while end < bytes.len() && bytes[first] == bytes[end] {
+            end += 1;
+        }
+        if end - first >= 3 {
+            for remove in 1..end - first {
+                let mut candidate = name.to_owned();
+                candidate.replace_range(first..first + remove, "");
+                if valid(&candidate) {
+                    out.push(candidate);
+                }
+            }
+        }
+        first = end;
+    }
+    out
+}
+
 // Correct common typing slips with one public lookup per settled input.
 // Keep the original first even when a typo also belongs to a real player.
 fn spellings(name: &str) -> Vec<String> {
@@ -20,6 +46,9 @@ fn spellings(name: &str) -> Vec<String> {
         }
     };
     add(name.to_owned());
+    for candidate in shorten_runs(name) {
+        add(candidate);
+    }
     for i in 1..name.len() {
         let mut bytes = name.as_bytes().to_vec();
         bytes.swap(i - 1, i);
@@ -175,21 +204,37 @@ pub struct Matches {
 fn rank(typed: &str, mut names: Vec<String>, broad: bool) -> Matches {
     // Retain Roblox ordering for ties. Never auto-pick one of two people
     // at equal distance or change an exact match (including case).
-    names.sort_by_cached_key(|s| edits(typed, s));
+    let runs = shorten_runs(&typed.to_ascii_lowercase());
+    let key = |name: &str| {
+        let distance = edits(typed, name);
+        let shortened = runs.iter().any(|s| s.eq_ignore_ascii_case(name));
+        // Never replace a real exact spelling. For a held key, prefer
+        // the verified contraction that removes the fewest letters.
+        let tier = if distance == 0 {
+            0
+        } else if shortened {
+            1
+        } else {
+            2
+        };
+        (tier, distance)
+    };
+    names.sort_by_cached_key(|s| key(s));
     let limit = if typed.len() >= 9 { 2 } else { 1 };
+    let close = |s: &str| {
+        let (tier, distance) = key(s);
+        tier < 2 || distance <= limit
+    };
     if !broad {
-        names.retain(|name| edits(typed, name) <= limit);
+        names.retain(|s| close(s));
     }
     let correction = names
         .first()
         .filter(|best| {
-            let cost = edits(typed, best);
             typed.len() >= 5
-                && cost > 0
-                && cost <= limit
-                && names
-                    .get(1)
-                    .is_none_or(|second| edits(typed, second) > cost)
+                && key(best).0 != 0
+                && close(best)
+                && names.get(1).is_none_or(|second| key(second) > key(best))
         })
         .cloned();
     names.truncate(5);
@@ -201,7 +246,25 @@ fn closest(http: &dyn HttpApi, typed: &str, search: bool) -> Result<Matches, Str
     if !valid(&typed) {
         return Ok(rank(&typed, vec![], false));
     }
-    let mut matches = lookup(http, &typed, search)?;
+    // The public people search may omit a closer username. Include
+    // verified spelling variants in the magnifier results as well.
+    let direct = lookup(http, &typed, false);
+    if search {
+        let mut names = direct.unwrap_or_default();
+        match lookup(http, &typed, true) {
+            Ok(more) => {
+                for name in more {
+                    if !names.iter().any(|s| s.eq_ignore_ascii_case(&name)) {
+                        names.push(name);
+                    }
+                }
+            }
+            Err(e) if names.is_empty() => return Err(e),
+            Err(_) => {}
+        }
+        return Ok(rank(&typed, names, true));
+    }
+    let mut matches = direct?;
     // A real name with a missing or unexpected letter may not be among
     // keyboard-neighbor variants. Search its prefix only on a miss, respecting
     // the separate public search cooldown. Never auto-fill on a failed lookup.
@@ -278,6 +341,42 @@ mod tests {
             .iter()
             .any(|s| s.eq_ignore_ascii_case("builderman28163")));
         eprintln!("Unique correction returned: {}", r.correction.is_some());
+    }
+
+    #[test]
+    fn held_letters_preserve_exact_and_rank_nearest_run() {
+        for count in 3..=10 {
+            let typo = format!("m{}nRiver", "o".repeat(count));
+            let names = vec!["monriver".to_owned(), "MoonRiver".to_owned()];
+            for broad in [false, true] {
+                let r = rank(&typo, names.clone(), broad);
+                assert_eq!(r.correction.as_deref(), Some("MoonRiver"));
+                assert_eq!(r.names[0], "MoonRiver");
+            }
+            let variants = spellings(&typo.to_ascii_lowercase());
+            assert!(variants.iter().any(|s| s == "moonriver"));
+            let mut exact = names;
+            exact.push(typo.clone());
+            let r = rank(&typo, exact, false);
+            assert_eq!(r.names[0], typo);
+            assert!(r.correction.is_none());
+        }
+        let r = rank("aaabbbr", vec!["aabbbr".into(), "aaabbr".into()], false);
+        assert!(r.correction.is_none());
+    }
+
+    #[test]
+    #[ignore = "Checks a public spelling and resolves its Follow user ID without launching"]
+    fn public_held_key() {
+        let name = std::env::var("RAM_TEST_PUBLIC_NAME").unwrap();
+        let typo = std::env::var("RAM_TEST_PUBLIC_TYPO").unwrap();
+        let http = WinHttp::new();
+        for broad in [false, true] {
+            let result = closest(&http, &typo, broad).unwrap();
+            assert!(result.names[0].eq_ignore_ascii_case(&name));
+            assert!(result.correction.unwrap().eq_ignore_ascii_case(&name));
+        }
+        assert!(ram_core::roblox_profile::resolve_username(&http, &name).unwrap() > 0);
     }
 
     struct Fake;

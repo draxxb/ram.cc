@@ -327,3 +327,12 @@
 .shared-hint,.shared-total {color:var(--muted);font-size:12px;line-height:1.5;margin:0}
 .shared-total {align-self:center}
 @media(max-width:715px){.shared-prefs{grid-template-columns:1fr;height:auto}.shared-people{height:260px}}
+
+.manager .name-options {width:calc(100% + 114px);max-height:235px;overflow:auto;z-index:8}
+.manager .name-options .hint {font-size:12px;line-height:1.4}
+.manager .follow-hint {font-size:12px;color:var(--muted);line-height:1.4}
+.follow-picker {display:flex;flex-direction:column;gap:4px;max-height:min(42vh,360px);overflow:auto}
+.follow-picker button {display:flex;align-items:center;gap:11px;text-align:left;padding:9px 12px;border:1px solid transparent;border-radius:11px;color:var(--text);background:var(--surface-2);cursor:pointer}
+.follow-picker button:hover,.follow-picker button[aria-pressed=true]{background:var(--accent-wash);border-color:var(--accent)}
+.follow-picker button[aria-pressed=true] svg {color:var(--accent)}
+.follow-picker small {display:block;font-size:11px}

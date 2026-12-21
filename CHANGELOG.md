@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.6
+
+- Follow now checks extra repeated letters in both automatic suggestions and manual search. Exact usernames still win.
+- Clicking Follow without a selected account opens a searchable account picker. A pending search checks the spelling before handing off the target.
+- Follow shows which target is being resolved, and keeps ambiguous names available to choose from.
+
 ## 0.5.5
 
 - Enabling Mana overlay now looks for the bar in the selected foreground game and retries as the HUD loads. The individual switch enables the percentage if no display has been chosen.

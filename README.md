@@ -39,7 +39,7 @@ Click a group name to collapse or expand it. Drag the dotted grip to place the g
 
 Use the menu on each header to sort its accounts. The arrow reverses direction. Unknown readings and disabled counters go last. Choose Manual to get back to your own account order. Searching temporarily opens matching groups.
 
-In Follow, type at least three characters and pause. ram.cc looks up possible spellings using public Roblox usernames. For names of five or more characters, a unique close match can fill the field automatically. Click Undo or press Escape to restore your text. An exact username stays in place even when it resembles another player. Select other suggestions with a click or the arrow keys and Enter. Check the username and click Follow to join.
+In Follow, type at least three characters and pause. ram.cc looks up possible spellings using public Roblox usernames. For names of five or more characters, a unique close match can fill the field automatically. Click Undo or press Escape to restore your text. An exact username stays in place even when it resembles another player. Select other suggestions with a click or the arrow keys and Enter. Both automatic lookup and the magnifier check repeated letters. Check the username and click Follow to join. If no local account is selected, search the account picker, select your account, then confirm the target. With multiple possible usernames, choose the player first.
 
 The closest match is based on the verified results Roblox returns. The magnifying glass runs a broader search. Rate limits can reduce the results. These lookups send the typed name and possible spellings to Roblox without account cookies. The account filter stays local.
 

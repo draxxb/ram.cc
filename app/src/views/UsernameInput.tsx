@@ -5,8 +5,8 @@ import { Btn } from "../components";
 
 const valid = /^[a-z0-9_]{3,20}$/i;
 
-export function UsernameInput({value, change, submit, disabled}: {
-  value: string; change: (s: string) => void; submit: () => void; disabled: boolean;
+export function UsernameInput({value, change, submit, hasSource}: {
+  value: string; change: (s: string) => void; submit: (target: string) => void; hasSource: boolean;
 }) {
   const id = useId();
   const [options, setOptions] = useState<string[]>([]);
@@ -15,12 +15,17 @@ export function UsernameInput({value, change, submit, disabled}: {
   const [original, setOriginal] = useState("");
   const generation = useRef(0);
   const pending = useRef(false);
+  const queued = useRef(false);
+  const verified = useRef("");
+  const [hidden, hide] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   const input = useRef<HTMLInputElement | null>(null);
 
   function reset() {
     window.clearTimeout(timer.current);
     generation.current++;
+    queued.current = false;
+    hide(false);
     pending.current = false;
     setOptions([]);
     setCursor(-1);
@@ -31,6 +36,7 @@ export function UsernameInput({value, change, submit, disabled}: {
 
   function lookup(name: string, search: boolean) {
     reset();
+    verified.current = "";
     if (!valid.test(name)) return;
     const request = generation.current;
     pending.current = true;
@@ -39,18 +45,34 @@ export function UsernameInput({value, change, submit, disabled}: {
       try {
         const {names, correction} = await api.usernameSuggestions(name, search);
         if (request !== generation.current) return;
+        const exact = names[0]?.toLowerCase() === name.toLowerCase();
+        const corrected = correction && !search ? correction : "";
+        const target = corrected || (exact ? names[0] : "");
+        const clicked = queued.current;
+        queued.current = false;
+        if (target && clicked && (exact || !hasSource)) {
+          reset();
+          change(target);
+          submit(target);
+          return;
+        }
         setOptions(names);
-        if (correction && !search) {
+        if (corrected) {
+          verified.current = corrected;
           setOriginal(name);
-          change(correction);
-          setStatus("Corrected from @" + name);
+          change(corrected);
+          setStatus(clicked ? "Check the correction, then click Follow." : "Corrected from @" + name);
         } else {
-          const exact = names[0]?.toLowerCase() === name.toLowerCase();
-          setStatus(!names.length ? "No close matches" : exact ? "Roblox usernames" : "Closest matches");
+          if (exact) verified.current = name;
+          setStatus(!names.length ? "No matches. Check spelling or try the search icon." :
+            exact ? "Roblox usernames" : clicked ? "Choose a username below, then click Follow." : "Closest matches");
           if (names.length && !exact) setCursor(0);
         }
       } catch (e) {
-        if (request === generation.current) setStatus(String(e));
+        if (request === generation.current) {
+          queued.current = false;
+          setStatus(String(e));
+        }
       } finally {
         if (request === generation.current) pending.current = false;
       }
@@ -59,35 +81,54 @@ export function UsernameInput({value, change, submit, disabled}: {
 
   function choose(name: string) {
     reset();
+    verified.current = name;
     change(name);
   }
 
   function follow() {
-    // A click before the lookup finishes must not launch the old spelling.
+    hide(false);
+    if (!valid.test(value)) {
+      setStatus("Enter a Roblox username with 3–20 letters, digits or underscores.");
+      return;
+    }
+    // Keep one explicit click through the debounce and network request.
+    // Editing the field or leaving during lookup cancels that intent.
     if (pending.current) {
-      setStatus("Checking spelling…");
+      queued.current = true;
+      setStatus("Checking spelling before Follow…");
       return;
     }
     if (options.length && options[0].toLowerCase() !== value.toLowerCase()) {
-      choose(options[cursor] ?? options[0]);
+      setStatus("Choose a username below, then click Follow.");
+      setCursor(i => Math.max(0,i));
+      return;
+    }
+    if (verified.current !== value) {
+      lookup(value, false);
+      queued.current = true;
+      setStatus("Checking spelling before Follow…");
       return;
     }
     reset();
-    submit();
+    submit(value);
   }
 
   return <>
     <div className="name-input">
-      <input ref={input} className="input" role="combobox" aria-autocomplete="both" aria-expanded={!!status}
-        aria-label="Username to follow" aria-controls={status ? id : undefined} autoComplete="off" spellCheck={false}
-        aria-activedescendant={options[cursor] ? id+"-"+cursor : undefined}
+      <input ref={input} className="input" role="combobox" aria-autocomplete="both" aria-expanded={!!status && !hidden}
+        aria-label="Username to follow" aria-controls={status && !hidden ? id : undefined} autoComplete="off" spellCheck={false}
+        aria-activedescendant={!hidden && options[cursor] ? id+"-"+cursor : undefined}
         placeholder="Username to follow" value={value}
         onChange={e => {
           const name = e.target.value.replace(/^\s*@?/, "").trimEnd();
           change(name);
           lookup(name, false);
         }}
-        onBlur={reset}
+        onFocus={() => hide(false)}
+        onBlur={() => {
+          if (pending.current) reset();
+          else hide(true);
+        }}
         onKeyDown={e => {
           if (e.nativeEvent.isComposing) return;
           if (e.key === "Escape") {
@@ -109,7 +150,7 @@ export function UsernameInput({value, change, submit, disabled}: {
         onMouseDown={e=>e.preventDefault()} onClick={() => { input.current?.focus(); lookup(value,true); }}>
         <Search/>
       </button>
-      {status && <div className="name-options" id={id} role="listbox" aria-label="Public Roblox usernames">
+      {status && !hidden && <div className="name-options" id={id} role="listbox" aria-label="Public Roblox usernames">
         <div className="correction-line">
           <span role="status" className="hint">{status}</span>
           {original && <button type="button" title="Restore what you typed (Esc)" onMouseDown={e=>e.preventDefault()}
@@ -122,6 +163,6 @@ export function UsernameInput({value, change, submit, disabled}: {
         </button>)}
       </div>}
     </div>
-    <Btn onMouseDown={e=>e.preventDefault()} onClick={follow} disabled={disabled || !value.trim()}><UserPlus/>Follow</Btn>
+    <Btn onMouseDown={e=>e.preventDefault()} onClick={follow} disabled={!value.trim()} title={hasSource ? "Join this player with selected accounts" : "Choose an account to join this player"}><UserPlus/>Follow</Btn>
   </>;
 }
