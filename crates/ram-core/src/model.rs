@@ -12,6 +12,15 @@ pub type AccountId = u64;
 pub type DestinationId = u64;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct MacroFolder {
+    pub id: u64,
+    pub account: AccountId,
+    pub name: String,
+    pub scripts: Vec<u64>,
+    pub collapsed: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Script {
     pub id: u64,
     pub account: AccountId,
@@ -42,6 +51,7 @@ pub struct Store {
     pub use_builtin_games: bool,
     pub launcher_size: Option<LauncherSize>,
     pub scripts: Vec<Script>,
+    pub macro_folders: Vec<MacroFolder>,
     pub recent_places: Vec<u64>,
     pub version: u32,
     pub next_id: u64,
@@ -77,6 +87,7 @@ impl Default for Store {
             use_builtin_games: true,
             launcher_size: None,
             scripts: vec![],
+            macro_folders: vec![],
             recent_places: vec![],
             version: STORE_VERSION,
             next_id: 1,

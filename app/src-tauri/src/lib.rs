@@ -63,7 +63,7 @@ pub fn run() {
             skybox::skybox,skybox::skybox_previews,skybox::skybox_panorama,
             cursor::cursor_status, cursor::set_cursor,
             assist::assist_clients, assist::assist_command, assist::assist_stop,
-            glass_effect, rogue::rogue_status, rogue::rescan, rogue::clear_rogue, studio::refresh_titles, studio::player_info, studio::open_rollback, studio::save_script, studio::remove_script, studio::script_status, studio::stop_script,studio::stop_macros,
+            glass_effect, rogue::rogue_status, rogue::rescan, rogue::clear_rogue, studio::refresh_titles, studio::player_info, studio::open_rollback, studio::edit_macro_folder, studio::save_script, studio::remove_script, studio::script_status, studio::stop_script,studio::stop_macros,
             transfer::read_legacy, transfer::apply_legacy,
             cmd_accounts::app_version,
             cmd_accounts::start_hint,

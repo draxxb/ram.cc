@@ -14,6 +14,9 @@ import {
   History,
   RefreshCw,
   FolderOpen,
+  FolderPlus,
+  Folder,
+  ChevronRight,
   ShieldCheck,
   Play,
   Trash2,
@@ -32,7 +35,7 @@ import {
   ConfirmDialog,
 } from "../dialogs";
 import { useApp } from "../store";
-import { api, type ScriptProfile as Profile, type Game } from "../api";
+import { api, type ScriptProfile as Profile, type MacroFolder, type Game } from "../api";
 
 export function Waves() {
   return (
@@ -225,7 +228,7 @@ export function Review({
   request: Request;
   close: () => void;
 }) {
-  const { accounts, nameOf } = useApp();
+  const { accounts, nameOf, snap } = useApp();
   const [picked, set] = useState(request.profiles.map((p) => p.id));
   return (
     <Modal
@@ -243,31 +246,44 @@ export function Review({
       }
     >
       <p>Only checked scripts will run. Your saved profiles stay the same.</p>
-      {request.profiles.map((p) => (
-        <label className="pick" key={p.id}>
-          <input
-            type="checkbox"
-            checked={picked.includes(p.id)}
-            onChange={(e) =>
-              set(
-                e.target.checked
-                  ? [...picked, p.id]
-                  : picked.filter((id) => id !== p.id),
-              )
-            }
-          />
-          <div>
-            <b>
-              {p.label} ·{" "}
-              {nameOf(accounts.find((a) => a.id === p.account)?.username || "")}
-            </b>
-            <div className="hint wrap">
-              {p.path} · {p.delay}s after{" "}
-              {p.wait_game ? "joining" : "detection"}
-            </div>
-          </div>
-        </label>
-      ))}
+      {folderGroups(request.profiles, snap?.macro_folders ?? []).map(({folder,rows})=>{
+        if(!rows.length)return null;
+        const ids = rows.map(p=>p.id);
+        const all = ids.every(id=>picked.includes(id));
+        return <div key={folder?.id ?? 0}>
+          {(folder || rows.length !== request.profiles.length) && <div className="review-folder">
+            <FolderOpen/><b className="grow ellipsis">{folder ? folder.name + " · " + nameOf(accounts.find(a=>a.id===folder.account)?.username ?? "") : "Unfiled"}</b>
+            <Btn sm onClick={()=>set(all ? picked.filter(id=>!ids.includes(id)) : Array.from(new Set([...picked,...ids])))}>
+              {all ? "Deselect all" : "Select all"}
+            </Btn>
+          </div>}
+          {rows.map((p) => (
+            <label className="pick" key={p.id}>
+              <input
+                type="checkbox"
+                checked={picked.includes(p.id)}
+                onChange={(e) =>
+                  set(
+                    e.target.checked
+                      ? [...picked, p.id]
+                      : picked.filter((id) => id !== p.id),
+                  )
+                }
+              />
+              <div>
+                <b>
+                  {p.label} ·{" "}
+                  {nameOf(accounts.find((a) => a.id === p.account)?.username || "")}
+                </b>
+                <div className="hint wrap">
+                  {p.path} · {p.delay}s after{" "}
+                  {p.wait_game ? "joining" : "detection"}
+                </div>
+              </div>
+            </label>
+          ))}
+        </div>;
+      })}
     </Modal>
   );
 }
@@ -594,6 +610,77 @@ type Status = {
   status: string;
   ended: boolean;
 };
+function folderGroups(profiles: Profile[], folders: MacroFolder[]) {
+  const filed = new Set(folders.flatMap(f => f.scripts));
+  return [
+    ...folders.map(folder => ({
+      folder, rows: profiles.filter(p => p.account === folder.account && folder.scripts.includes(p.id)),
+    })),
+    { folder: null, rows: profiles.filter(p => !filed.has(p.id)) },
+  ];
+}
+
+type FolderDialog =
+  | { kind: "create" }
+  | { kind: "rename" | "copy" | "remove"; folder: MacroFolder };
+
+function FolderForm({ dialog, account, submit, close }: {
+  dialog: FolderDialog;
+  account: number;
+  submit: (change: object, message: string) => Promise<boolean>;
+  close: () => void;
+}) {
+  const { accounts, snap, nameOf } = useApp();
+  const folder = "folder" in dialog ? dialog.folder : null;
+  const [name, setName] = useState(folder?.name ?? "");
+  const [target, setTarget] = useState(accounts.find(a => a.id !== account)?.id ?? 0);
+  const [keep, setKeep] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const { kind } = dialog;
+  const deleting = kind === "remove";
+  const copying = kind === "copy";
+  const destination = copying ? target : account;
+  const normalized = name.trim().toLowerCase();
+  const conflict = normalized === "unfiled" || snap?.macro_folders.some(f =>
+    f.account === destination && f.id !== folder?.id && f.name.toLowerCase() === normalized);
+  const blocked = busy || (!deleting && (!destination || !normalized || conflict));
+  const title = {create:"New folder", rename:"Rename folder", copy:"Copy folder", remove:"Remove folder"}[kind];
+  const save = async () => {
+    if (blocked) return;
+    setBusy(true);
+    const data = {kind, id: folder?.id};
+    const change = deleting ? data : copying ? {...data, name, target, keep_enabled: keep} : {...data, name};
+    const message = {create:"Folder created.", rename:"Folder renamed.", remove:"Scripts kept in Unfiled.",
+      copy:"Copied to " + nameOf(accounts.find(a => a.id === target)?.username ?? "") + "."}[kind];
+    if (await submit(change, message)) close();
+    else setBusy(false);
+  };
+  return <Modal title={title} onClose={close} footer={<>
+    <Btn onClick={close}>Cancel</Btn>
+    <Btn kind={deleting ? "danger" : "primary"} disabled={blocked} onClick={save}>
+      {kind === "create" ? "Create folder" : kind === "rename" ? "Save name" : title}
+    </Btn>
+  </>}>
+    {deleting ? <p>Remove <strong>{folder?.name}</strong>? Its profiles will move to Unfiled. Your files, running macros and launch settings will stay intact.</p> : <>
+      {copying && <Field label="Copy to account">
+        <select className="select" aria-label="Copy to account" value={target} onChange={e=>setTarget(Number(e.target.value))}>
+          {accounts.filter(a=>a.id!==account).map(a=><option key={a.id} value={a.id}>{nameOf(a.username)}</option>)}
+        </select>
+      </Field>}
+      <Field label="Folder name" hint={conflict ? "Choose a different name on this account." : undefined}>
+        <input autoFocus className="input" aria-label="Folder name" maxLength={48} value={name}
+          placeholder="e.g. Window shortcuts" onChange={e=>setName(e.target.value)}
+          onKeyDown={e=>{if(e.key==="Enter" && !e.nativeEvent.isComposing)void save()}}/>
+      </Field>
+      {copying && <>
+        <p>Copy {folder?.scripts.length} {folder?.scripts.length === 1 ? "profile" : "profiles"}, including arguments, timers and game filters. Both accounts will use the same local files. You can edit each copy separately.</p>
+        <Toggle label="Keep enabled scripts on" checked={keep} onChange={setKeep}
+          hint={keep ? "Enabled copies can run on the next matching launch." : "All copies start disabled."}/>
+      </>}
+    </>}
+  </Modal>;
+}
+
 export function Scripts() {
   const { accounts, selected, nameOf, snap, saveSettings, refresh, toast } =
     useApp();
@@ -623,10 +710,11 @@ export function Scripts() {
     window.addEventListener("focus",status);
     return () => {clearInterval(it);window.removeEventListener("focus",status)};
   }, []);
-  const save = async (p: Profile) => {
+  const save = async (p: Profile, folder: number | null) => {
     try {
-      await invoke("save_script", { script: p });
+      await invoke("save_script", { script: p, folder });
       setId(p.account);
+      setNewFolder(undefined);
       show(null);
       await refresh();
       toast("Script profile saved.", "good");
@@ -635,6 +723,79 @@ export function Scripts() {
     }
   };
   const runtime = data?.runtimes[0] || "";
+  const folders = snap?.macro_folders.filter(f => f.account === id) ?? [];
+  const [folderDialog, setFolderDialog] = useState<FolderDialog | null>(null);
+  const [newFolder, setNewFolder] = useState<number>();
+  const changeFolder = async (change: object, message?: string) => {
+    try {
+      await invoke("edit_macro_folder", { account: id, change });
+      await refresh();
+      if (message) toast(message,"good");
+      return true;
+    } catch (e) {
+      toast(String(e),"bad");
+      return false;
+    }
+  };
+  const addProfile = (folderId?: number) => {
+    setNewFolder(folderId);
+    show({
+      id: 0,
+      account: id,
+      label: "",
+      path: "",
+      runtime,
+      enabled: true,
+      wait_game: false,
+      delay: 2,
+      stop_exit: true,
+      minutes: 0,
+      place: "",
+      arguments: [],
+    });
+  };
+  const profileRow = (p: Profile, folderId?: number) => (
+    <div className="line macro-entry" key={p.id}>
+      <div className="grow">
+        <b>{p.label}</b> ·{" "}
+        <span className={p.enabled ? "good" : "muted"}>
+          {p.enabled ? "Enabled" : "Off"}
+        </span>
+        <div className="hint ellipsis" title={p.path}>
+          {p.path}
+        </div>
+        <div className="hint">
+          {p.delay}s after {p.wait_game ? "joining" : "detection"} ·{" "}
+          {p.place ? "Place " + p.place : "Any game"}
+          {selectedAccount?.stop_macros_on_exit ? " · Stop with account" : p.stop_exit ? " · Stop with client" : ""}
+        </div>
+      </div>
+      {folders.length > 0 && <select className="select macro-move" aria-label={"Move " + p.label + " to folder"} title="Move to folder" value={folderId ?? 0}
+        onChange={e=>changeFolder({kind:"move",script:p.id,folder:Number(e.target.value)||null})}>
+        <option value={0}>Unfiled</option>
+        {folders.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
+      </select>}
+      <Btn icon title="Edit profile" onClick={() => show(p)}>
+        <Pencil />
+      </Btn>
+      <Btn
+        icon
+        title="Copy to another account"
+        onClick={() =>
+          show({
+            ...p,
+            id: 0,
+            account: accounts.find((a) => a.id !== id)?.id || id,
+          })
+        }
+      >
+        <Copy />
+      </Btn>
+      <Btn icon title="Remove profile" onClick={() => ask(p)}>
+        <Trash2 />
+      </Btn>
+    </div>
+  );
   return (
     <div className="desk">
       <div className="page-title">
@@ -645,22 +806,7 @@ export function Scripts() {
         <Btn
           kind="primary"
           disabled={!id}
-          onClick={() =>
-            show({
-              id: 0,
-              account: id,
-              label: "",
-              path: "",
-              runtime,
-              enabled: true,
-              wait_game: false,
-              delay: 2,
-              stop_exit: true,
-              minutes: 0,
-              place: "",
-              arguments: [],
-            })
-          }
+          onClick={() => addProfile()}
         >
           <Plus />
           Add script
@@ -700,50 +846,56 @@ export function Scripts() {
           </div>
           <div className="hint">Stop all covers all accounts. Scripts started outside ram.cc are left running.</div>
         </div>
-        {!profiles.length && (
-          <p>
-            {id
-              ? "Add a trusted .ahk file for this account. Multiple scripts can start on the same launch."
-              : "Add or import an account on the Accounts page to create a script profile."}
-          </p>
-        )}
-        {profiles.map((p) => (
-          <div className="line" key={p.id}>
-            <div className="grow">
-              <b>{p.label}</b> ·{" "}
-              <span className={p.enabled ? "good" : "muted"}>
-                {p.enabled ? "Enabled" : "Off"}
-              </span>
-              <div className="hint ellipsis" title={p.path}>
-                {p.path}
-              </div>
-              <div className="hint">
-                {p.delay}s after {p.wait_game ? "joining" : "detection"} ·{" "}
-                {p.place ? "Place " + p.place : "Any game"}
-                {selectedAccount?.stop_macros_on_exit ? " · Stop with account" : p.stop_exit ? " · Stop with client" : ""}
-              </div>
-            </div>
-            <Btn icon title="Edit profile" onClick={() => show(p)}>
-              <Pencil />
-            </Btn>
-            <Btn
-              icon
-              title="Copy to another account"
-              onClick={() =>
-                show({
-                  ...p,
-                  id: 0,
-                  account: accounts.find((a) => a.id !== id)?.id || id,
-                })
-              }
-            >
-              <Copy />
-            </Btn>
-            <Btn icon title="Remove profile" onClick={() => ask(p)}>
-              <Trash2 />
-            </Btn>
+        <div className="folder-toolbar">
+          <div className="grow">
+            <h3>Macro folders</h3>
+            <div className="hint">{profiles.length} {profiles.length === 1 ? "script" : "scripts"} · {profiles.filter(p=>p.enabled).length} enabled</div>
           </div>
-        ))}
+          <Btn disabled={!id} onClick={()=>setFolderDialog({kind:"create"})}><FolderPlus/>New folder</Btn>
+        </div>
+        {!folders.length && !profiles.length && (
+          <div className="folder-empty">
+            <FolderOpen/>
+            <div><strong>{id ? "Organize your launch scripts" : "Add an account to get started"}</strong>
+              <div className="hint">{id ? "Create a folder for a set of macros, then copy it to another account." : "Add or import an account from Accounts."}</div>
+            </div>
+          </div>
+        )}
+        {folderGroups(profiles, folders).map(({folder,rows}) => {
+          if (!folder && !rows.length) return null;
+          const enabled = rows.filter(p=>p.enabled).length;
+          const allOn = enabled === rows.length;
+          const name = folder?.name ?? "Unfiled";
+          return <section key={folder?.id ?? 0} className="macro-folder">
+            <div className="folder-heading">
+              {folder ? <button className="folder-summary" aria-expanded={!folder.collapsed}
+                title={name} onClick={()=>changeFolder({kind:"collapse", id:folder.id, collapsed:!folder.collapsed})}>
+                <ChevronRight className={folder.collapsed ? "" : "expanded"}/>
+                {folder.collapsed ? <Folder/> : <FolderOpen/>}
+                <strong className="ellipsis">{name}</strong>
+                <span className="folder-count">{rows.length ? enabled + "/" + rows.length + " on" : "Empty"}</span>
+              </button> : <div className="folder-summary"><Layers3/><strong>Unfiled</strong><span className="folder-count">{rows.length}</span></div>}
+              {folder && <div className="folder-actions">
+                {!!rows.length && <Btn sm onClick={()=>changeFolder({kind:"enable",id:folder.id,enabled:!allOn},
+                  allOn ? "Folder disabled for future launches." : "Folder enabled for future launches.")}
+                  title="Applies to future launches. Running scripts keep running.">{allOn ? "Disable all" : "Enable all"}</Btn>}
+                <Btn icon title="Add script to folder" onClick={()=>addProfile(folder.id)}><Plus/></Btn>
+                <Btn icon title="Rename folder" onClick={()=>setFolderDialog({kind:"rename",folder})}><Pencil/></Btn>
+                <Btn icon disabled={!rows.length || accounts.length<2} title="Copy folder to another account"
+                  onClick={()=>setFolderDialog({kind:"copy",folder})}><Copy/></Btn>
+                <Btn icon title="Remove folder and keep scripts" onClick={()=>setFolderDialog({kind:"remove",folder})}><Trash2/></Btn>
+              </div>}
+            </div>
+            {!folder?.collapsed && <div className="folder-body">
+              {!rows.length && <div className="folder-help hint">Use + to add a script or move a profile here with its folder menu.</div>}
+              {rows.map(p=>profileRow(p, folder?.id))}
+            </div>}
+          </section>;
+        })}
+        {folderDialog && createPortal(
+          <FolderForm dialog={folderDialog} account={id} submit={changeFolder} close={()=>setFolderDialog(null)}/>,
+          document.body,
+        )}
         <hr />
         <Toggle
           label="Review scripts before launch"
@@ -805,9 +957,10 @@ export function Scripts() {
       {edit && (
         <Editor
           original={edit}
+          initialFolder={edit.id ? undefined : edit.account === id ? newFolder : undefined}
           save={save}
           runtimes={data?.runtimes || []}
-          close={() => show(null)}
+          close={() => {show(null);setNewFolder(undefined)}}
         />
       )}
       {remove && (
@@ -828,17 +981,21 @@ export function Scripts() {
 }
 function Editor({
   original,
+  initialFolder,
   save,
   close,
   runtimes,
 }: {
   original: Profile;
-  save: (p: Profile) => Promise<void>;
+  initialFolder?: number;
+  save: (p: Profile, folder: number | null) => Promise<void>;
   close: () => void;
   runtimes: string[];
 }) {
-  const { accounts, nameOf } = useApp();
+  const { accounts, nameOf, snap } = useApp();
   const [p, set] = useState(original);
+  const folders = snap?.macro_folders.filter(f=>f.account===p.account) ?? [];
+  const [folder, setFolder] = useState(initialFolder ?? folders.find(f=>f.scripts.includes(original.id))?.id ?? 0);
   const [busy, wait] = useState(false);
   const patch = (v: Partial<Profile>) => set((x) => ({ ...x, ...v }));
   const choose = async (runtime: boolean) => {
@@ -880,7 +1037,7 @@ function Editor({
             disabled={busy || !p.path || !p.runtime || !p.label.trim()}
             onClick={async () => {
               wait(true);
-              await save({ ...p, arguments: p.arguments.filter(Boolean) });
+              await save({ ...p, arguments: p.arguments.filter(Boolean) }, folder || null);
               wait(false);
             }}
           >
@@ -894,7 +1051,7 @@ function Editor({
           <select
             className="select"
             value={p.account}
-            onChange={(e) => patch({ account: Number(e.target.value) })}
+            onChange={(e) => {patch({ account: Number(e.target.value) }); setFolder(0)}}
           >
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
@@ -912,6 +1069,12 @@ function Editor({
           />
         </Field>
       </div>
+      {folders.length > 0 && <Field label="Macro folder">
+        <select className="select" aria-label="Macro folder" value={folder} onChange={e=>setFolder(Number(e.target.value))}>
+          <option value={0}>Unfiled</option>
+          {folders.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
+        </select>
+      </Field>}
       <Field label="AutoHotkey script">
         <div className="row">
           <input
@@ -1053,9 +1216,9 @@ export function AccountScripts({
       toast(String(e), "bad");
     }
   };
-  const save = async (script: Profile) => {
+  const save = async (script: Profile, folder: number | null) => {
     try {
-      await invoke("save_script", { script });
+      await invoke("save_script", { script, folder });
       show(null);
       await refresh();
       toast("Launch script linked.", "good");

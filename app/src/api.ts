@@ -53,6 +53,7 @@ export type ThemeKind =
 
 export type Density = "Compact" | "Normal" | "Comfortable" | "Large";
 
+export interface MacroFolder { id:number; account:number; name:string; scripts:number[]; collapsed:boolean }
 export interface ScriptProfile {
   id:number; account:number; label:string; path:string; runtime:string; enabled:boolean; delay:number;
   wait_game:boolean; stop_exit:boolean; minutes:number; place:string; arguments:string[]; fingerprint?:string;
@@ -134,6 +135,7 @@ export interface QueueEvent { index: number; total: number; username: string; st
 
 export interface Snapshot {
   scripts:ScriptProfile[];
+  macro_folders:MacroFolder[];
   version: string;
   accounts: Account[];
   settings: Settings;

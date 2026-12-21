@@ -1,7 +1,7 @@
 //! RAM Glass custom Windows integrations.
 use crate::state::{AppState, Shared};
 use ram_core::{
-    model::{AccountId, Script},
+    model::{AccountId, MacroFolder, Script, Store},
     platform::ProcKey,
 };
 use serde::Serialize;
@@ -42,8 +42,128 @@ fn check(p: &Script) -> Result<String, String> {
     Ok(format!("{}:{}", digest(path)?, digest(rt)?))
 }
 
+// Folder membership is independent of executable profiles. Moving or renaming
+// never re-approves a changed file or invalidates a queued job.
+#[derive(serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum FolderEdit {
+    Create { name: String },
+    Rename { id: u64, name: String },
+    Remove { id: u64 },
+    Collapse { id: u64, collapsed: bool },
+    Move { script: u64, folder: Option<u64> },
+    Enable { id: u64, enabled: bool },
+    Copy { id: u64, target: AccountId, name: String, keep_enabled: bool },
+}
+
+fn folder_name(store: &Store, account: AccountId, name: String, except: Option<u64>) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 48 || name.chars().any(char::is_control) {
+        return Err("Use a folder name between 1 and 48 characters.".into());
+    }
+    if name.eq_ignore_ascii_case("Unfiled") || store.macro_folders.iter().any(|f| {
+        f.account == account && Some(f.id) != except && f.name.to_lowercase() == name.to_lowercase()
+    }) {
+        return Err("Choose a different folder name for this account.".into());
+    }
+    Ok(name.to_owned())
+}
+
+fn folder_index(store: &Store, account: AccountId, id: u64) -> Result<usize, String> {
+    store.macro_folders.iter().position(|f| f.account == account && f.id == id)
+        .ok_or_else(|| "Folder not found on this account.".to_string())
+}
+
+fn unfile(store: &mut Store, id: u64) {
+    for f in &mut store.macro_folders {
+        f.scripts.retain(|&s| s != id);
+    }
+}
+
+fn assign_folder(store: &mut Store, account: AccountId, id: u64, folder: Option<u64>) -> Result<(), String> {
+    if !store.scripts.iter().any(|p| p.id == id && p.account == account) {
+        return Err("Script not found on this account.".into());
+    }
+    let dest = folder.map(|f| folder_index(store, account, f)).transpose()?;
+    unfile(store, id);
+    if let Some(i) = dest {
+        store.macro_folders[i].scripts.push(id);
+    }
+    Ok(())
+}
+
+fn edit_folder(store: &mut Store, account: AccountId, change: FolderEdit) -> Result<(), String> {
+    if store.account(account).is_none() {
+        return Err("Select an existing account.".into());
+    }
+    match change {
+        FolderEdit::Create { name } => {
+            let name = folder_name(store, account, name, None)?;
+            let id = store.alloc_id();
+            store.macro_folders.push(MacroFolder { id, name, account, scripts: vec![], collapsed: false });
+        }
+        FolderEdit::Rename { id, name } => {
+            let i = folder_index(store, account, id)?;
+            store.macro_folders[i].name = folder_name(store, account, name, Some(id))?;
+        }
+        FolderEdit::Remove { id } => {
+            let i = folder_index(store, account, id)?;
+            store.macro_folders.remove(i);
+        }
+        FolderEdit::Collapse { id, collapsed } => {
+            let i = folder_index(store, account, id)?;
+            store.macro_folders[i].collapsed = collapsed;
+        }
+        FolderEdit::Move { script, folder } => assign_folder(store, account, script, folder)?,
+        FolderEdit::Enable { id, enabled } => {
+            let members = &store.macro_folders[folder_index(store, account, id)?].scripts;
+            for p in &mut store.scripts {
+                if p.account == account && members.contains(&p.id) {
+                    p.enabled = enabled;
+                }
+            }
+        }
+        FolderEdit::Copy { id, target, name, keep_enabled } => {
+            if account == target || store.account(target).is_none() {
+                return Err("Choose another account.".into());
+            }
+            let name = folder_name(store, target, name, None)?;
+            let members = &store.macro_folders[folder_index(store, account, id)?].scripts;
+            let copies: Vec<_> = store.scripts.iter()
+                .filter(|p| p.account == account && members.contains(&p.id)).cloned().collect();
+            if copies.is_empty() || copies.len() != members.len() {
+                return Err("Check this folder’s scripts before copying.".into());
+            }
+            let id = store.alloc_id();
+            let mut scripts = Vec::with_capacity(copies.len());
+            for mut p in copies {
+                p.id = store.alloc_id();
+                p.account = target;
+                p.enabled &= keep_enabled;
+                scripts.push(p.id);
+                store.scripts.push(p);
+            }
+            store.macro_folders.push(MacroFolder { id, name, account: target, scripts, collapsed: false });
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
-pub fn save_script(state: State<'_, Shared>, mut script: Script) -> Result<(), String> {
+pub fn edit_macro_folder(state: State<'_, Shared>, account: AccountId, change: FolderEdit) -> Result<(), String> {
+    let mut s = state.lock().map_err(|_| "State unavailable")?;
+    if s.read_only {
+        return Err("Read-only store".into());
+    }
+    let mut next = s.store.clone();
+    edit_folder(&mut next, account, change)?;
+    s.store_file.save(&next).map_err(|e| e.to_string())?;
+    s.store = next;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn save_script(state: State<'_, Shared>, mut script: Script, folder: Option<u64>) -> Result<(), String> {
     script.label = script.label.trim().to_string();
     if script.label.is_empty()
         || script.label.len() > 120
@@ -66,14 +186,20 @@ pub fn save_script(state: State<'_, Shared>, mut script: Script) -> Result<(), S
     let mut next = s.store.clone();
     if script.id == 0 {
         script.id = next.alloc_id();
-        next.scripts.push(script)
+        let id = script.id;
+        let account = script.account;
+        next.scripts.push(script);
+        assign_folder(&mut next, account, id, folder)?;
     } else {
         let item = next
             .scripts
             .iter_mut()
             .find(|p| p.id == script.id)
             .ok_or("Missing script")?;
+        let account = script.account;
+        let id = script.id;
         *item = script;
+        assign_folder(&mut next, account, id, folder)?;
     }
     s.store_file.save(&next).map_err(|e| e.to_string())?;
     s.store = next;
@@ -87,6 +213,7 @@ pub fn remove_script(state: State<'_, Shared>, id: u64) -> Result<(), String> {
     }
     let mut next = s.store.clone();
     next.scripts.retain(|p| p.id != id);
+    unfile(&mut next, id);
     s.store_file.save(&next).map_err(|e| e.to_string())?;
     s.store = next;
     s.automation.cancel(|p| p.id == id);
@@ -463,6 +590,85 @@ mod tests {
             fingerprint: String::new(),
         }
     }
+    fn folder_store() -> Store {
+        let mut s = Store::default();
+        s.next_id = 20;
+        for id in [2, 3] {
+            s.accounts.push(ram_core::model::Account { id, ..Default::default() });
+        }
+        let mut p = profile();
+        p.fingerprint = "approved".into();
+        s.scripts.push(p);
+        s
+    }
+
+    #[test]
+    fn folder_actions_preserve_launch_and_file_approvals() {
+        let mut s = folder_store();
+        let original = s.scripts.clone();
+        edit_folder(&mut s, 2, FolderEdit::Create { name: "  Tools  ".into() }).unwrap();
+        assert_eq!(s.macro_folders[0].name, "Tools");
+        assign_folder(&mut s, 2, 7, Some(20)).unwrap();
+        edit_folder(&mut s, 2, FolderEdit::Rename { id: 20, name: "Support".into() }).unwrap();
+        edit_folder(&mut s, 2, FolderEdit::Collapse { id: 20, collapsed: true }).unwrap();
+        let json = serde_json::to_string(&s).unwrap();
+        let mut restored: Store = serde_json::from_str(&json).unwrap();
+        assert!(restored.macro_folders[0].collapsed);
+        assert_eq!(restored.macro_folders[0].scripts, vec![7]);
+        assert_eq!(selected(&restored.scripts, 2, &[7], 345), original);
+        edit_folder(&mut restored, 2, FolderEdit::Remove { id: 20 }).unwrap();
+        assert!(restored.macro_folders.is_empty());
+        assert_eq!(restored.scripts, original);
+        let mut legacy = serde_json::to_value(&s).unwrap();
+        legacy.as_object_mut().unwrap().remove("macro_folders");
+        let old: Store = serde_json::from_value(legacy).unwrap();
+        assert!(old.macro_folders.is_empty());
+        assert_eq!(old.scripts, original);
+    }
+
+    #[test]
+    fn folder_scope_and_single_membership() {
+        let mut s = folder_store();
+        for name in ["A", "B"] {
+            edit_folder(&mut s, 2, FolderEdit::Create { name: name.into() }).unwrap();
+        }
+        for name in ["", " a ", "Unfiled", "A\nB"] {
+            assert!(edit_folder(&mut s, 2, FolderEdit::Create { name: name.into() }).is_err());
+        }
+        assign_folder(&mut s, 2, 7, Some(20)).unwrap();
+        assert!(assign_folder(&mut s, 2, 7, Some(40)).is_err());
+        assert!(assign_folder(&mut s, 3, 7, Some(21)).is_err());
+        assert!(edit_folder(&mut s, 3, FolderEdit::Remove { id: 20 }).is_err());
+        assert_eq!(s.macro_folders[0].scripts, vec![7]);
+        assign_folder(&mut s, 2, 7, Some(21)).unwrap();
+        assert!(s.macro_folders[0].scripts.is_empty());
+        assert_eq!(s.macro_folders[1].scripts, vec![7]);
+        unfile(&mut s, 7);
+        assert!(s.macro_folders[1].scripts.is_empty());
+    }
+
+    #[test]
+    fn folder_copies_have_independent_ids_and_switches() {
+        let mut s = folder_store();
+        edit_folder(&mut s, 2, FolderEdit::Create { name: "Group".into() }).unwrap();
+        assign_folder(&mut s, 2, 7, Some(20)).unwrap();
+        let copy = |keep_enabled| FolderEdit::Copy { id: 20, target: 3, name: "Group".into(), keep_enabled };
+        edit_folder(&mut s, 2, copy(false)).unwrap();
+        assert!(edit_folder(&mut s, 2, copy(true)).is_err());
+        let id = s.macro_folders[1].id;
+        let new_id = s.scripts[1].id;
+        assert_ne!(new_id, 7);
+        assert_eq!(s.macro_folders[1].scripts, vec![new_id]);
+        assert!(selected(&s.scripts, 3, &[new_id], 345).is_empty());
+        edit_folder(&mut s, 3, FolderEdit::Enable { id, enabled: true }).unwrap();
+        edit_folder(&mut s, 2, FolderEdit::Enable { id: 20, enabled: false }).unwrap();
+        assert!(selected(&s.scripts, 2, &[7], 345).is_empty());
+        let cloned = selected(&s.scripts, 3, &[new_id], 345);
+        assert_eq!(cloned[0].fingerprint, "approved");
+        assert_eq!(cloned[0].arguments, profile().arguments);
+        assert_eq!(cloned[0].delay, profile().delay);
+    }
+
     fn sample() -> Client {
         Client {
             key: ProcKey {

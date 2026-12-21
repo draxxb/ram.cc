@@ -341,3 +341,37 @@
 .rogue .roll-settings .input {width:100%;min-width:0}
 .rogue .roll-settings p,.rogue .roll-review p {font-size:12px;line-height:1.55;color:var(--muted)}
 .rogue .roll-settings strong {color:var(--accent)}
+
+/* Account-specific AHK collections */
+.folder-toolbar, .folder-heading, .folder-summary, .folder-actions, .review-folder, .folder-empty {
+  display:flex; align-items:center; gap:10px; min-width:0;
+}
+.folder-toolbar {margin:22px 0 12px; flex-wrap:wrap}
+.folder-toolbar h3 {margin-bottom:3px}
+.macro-folder, .folder-empty {
+  margin:10px 0; border:1px solid var(--border); border-radius:var(--radius);
+  background:linear-gradient(125deg,var(--accent-wash),transparent 75%),var(--hover);
+  box-shadow:inset 0 1px rgba(255,255,255,.06);
+}
+.folder-empty {padding:18px; gap:15px; border-style:dashed}
+.folder-empty .hint {margin-top:4px}
+.folder-empty svg, .review-folder svg, .folder-summary svg {color:var(--accent);flex:none}
+.folder-heading {padding:10px 12px; flex-wrap:wrap; gap:6px}
+.folder-summary {
+  flex:1 1 185px; background:none; border:0; font:inherit; color:inherit;
+  min-height:34px; text-align:left; padding:0 3px;
+}
+button.folder-summary {cursor:pointer; border-radius:6px}
+button.folder-summary:hover {color:var(--accent)}
+.folder-summary svg,.review-folder svg {width:18px;height:18px}
+.folder-summary .lucide-chevron-right {width:14px;transition:transform .15s}
+.folder-summary .expanded {transform:rotate(90deg)}
+.folder-count {font-size:11px; white-space:nowrap; padding:3px 8px; border-radius:12px; color:var(--accent); background:var(--accent-wash)}
+.folder-actions {gap:5px; flex-wrap:wrap; margin-left:auto}
+.folder-body {margin:0 14px; border-top:1px solid var(--border)}
+.folder-help {padding:15px 0}
+.macro-folder .macro-entry {flex-wrap:wrap; gap:8px; padding:13px 0}
+.macro-entry .grow {min-width:0; flex:1 1 205px; overflow-wrap:anywhere}
+.macro-entry .select.macro-move {width:145px; max-width:100%; font-size:12px}
+.review-folder {margin-top:12px; background:var(--accent-wash); padding:8px 12px; border-radius:var(--radius)}
+.review-folder .grow {min-width:0}

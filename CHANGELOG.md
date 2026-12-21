@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.15
+
+- Organize AutoHotkey profiles into collapsible folders per account. Move scripts, rename folders or remove a folder while keeping the scripts.
+- Enable or disable a folder for future launches and choose a folder for a single launch in the review window.
+- Copy a folder to another account with independent settings. Copies start disabled unless you keep the original switches.
+
 ## 0.5.14
 
 - Gacha recognizes Xenyari’s reminder to examine the previous scroll. It dismisses the centered Bye, skips payment and uses the remaining seated time when enabled.

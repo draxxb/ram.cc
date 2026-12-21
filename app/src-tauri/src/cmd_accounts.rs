@@ -149,6 +149,7 @@ pub fn remove_accounts(state: State<'_, Shared>, ids: Vec<AccountId>) -> Result<
         let _ = s.vault.remove_password(*id);
         s.clients.forget_account(*id);
           s.store.scripts.retain(|p| p.account != *id);
+          s.store.macro_folders.retain(|f| f.account != *id);
           s.automation.remove_account(*id);
         if s.store.is_main(*id) {
             s.store.main_account = None;

@@ -83,6 +83,12 @@ The reader checks the HUD and start menu in memory. It saves only the last confi
 
 ## AutoHotkey
 
+Open **AHK scripts**, choose an account and select **New folder**. Use the folder’s **+** to add a profile or the menu on an existing script to move it. Click the folder name to collapse it. Removing a folder returns its profiles to **Unfiled**. Folder changes leave local files and their approvals intact.
+
+**Enable all** and **Disable all** change saved launch settings for the folder. Use **Review scripts before launch** to select or skip a whole folder just once. Only enabled profiles matching the launch are offered.
+
+Use the folder’s copy button to reuse it on another account. Copies share the same local files but have independent settings. They start disabled unless you choose **Keep enabled scripts on**. Check arguments for account-specific values before enabling copies.
+
 On AHK scripts, select an account and switch on Stop all macros when this account closes to override individual exit preferences for its linked Roblox window. Stop account ends current and pending jobs for that account. Cancel queued only affects that account’s pending jobs. Stop all ends every managed job across accounts. These actions leave separately started scripts alone.
 
 Select an account and use Add AHK. Choose a trusted local script and matching v1 or v2 interpreter. Review profiles at launch, or turn review off to run enabled matches automatically. The launch bar also offers one-time overrides. A place filter applies only to a known launch Place ID.
