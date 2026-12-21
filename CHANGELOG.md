@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.10
+
+- Return to Menu lets you retry after an interruption without starting Play or interacting with the shop.
+- Gacha leaves at least 30 seconds for the Menu return. If Menu stays blocked, finish the prompt in game and release the mouse. The helper retries for up to 24 seconds and checks for Play twice.
+- A warning chime signals a blocked return. Mana updates no longer hide the last Gacha result, including the click count and time to return.
+
 ## 0.5.9
 
 - Gacha deselects the chair after sitting. Menu recognition checks the button frame when the pointer changes its color.

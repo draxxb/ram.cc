@@ -97,7 +97,7 @@ type Recipe = typeof timing & {
 const recipe = (name = "Recipe 1"): Recipe => ({
   ...timing,
   desired:"",
-  margin:10000,
+  margin:30000,
   name,
   sound: false,
   middle: 100,
@@ -261,6 +261,7 @@ export function Assist({
   const [o, save] = useState(fresh);
   const [owner, bind] = useState(-1);
   const [status, say] = useState("");
+  const [gachaStatus, setGachaStatus] = useState("");
   const [stats, measure] = useState<MeterStats | null>(null);
   const [busy, busySet] = useState(false);
   const [running, run] = useState(false);
@@ -341,7 +342,10 @@ export function Assist({
           return;
         }
         busySet(false);
-        if (d.kind === "run") run(d.running);
+        if (d.kind === "run") {
+          run(d.running);
+          if (d.mode === "gacha") setGachaStatus(d.message || "");
+        }
         if (d.message) say(d.message);
         if (d.kind === "point")
           save((prev) =>
@@ -391,6 +395,7 @@ export function Assist({
   }, [aid]);
   useEffect(() => {
     say("");
+    setGachaStatus("");
     run(false);
     busySet(false);
     arm(false);
@@ -440,11 +445,13 @@ export function Assist({
     arm(false);
   };
   const r = runFor(o, mode);
+  const shownStatus = page === "Automation" && mode === "gacha" && gachaStatus ? gachaStatus : status;
+  const margin = Math.max(30000,r.margin);
   const missing =
     mode === "gacha"
       ? r.count > 1 && r.desired.replace(/[^a-z0-9]/gi, "").replace(/^scroll(of)?|scroll$/i, "").length < 3
         ? "Enter your target scroll before approving multiple rolls."
-        : o.dayRun.farmWait - r.margin - o.dayRun.chairWait < 21000
+        : o.dayRun.farmWait - margin - o.dayRun.chairWait < 21000
         ? "Increase Day Farm seated time or reduce the margin to leave at least 21 seconds after the chair delay."
         : ""
       : mode === "snap"
@@ -472,6 +479,7 @@ export function Assist({
     if (!pid || running || busy) return;
     arm(false);
     busySet(true);
+    setGachaStatus("");
     say(
       cmd === "scan" || cmd === "scanOnce"
         ? "Reading hotbar…"
@@ -481,11 +489,11 @@ export function Assist({
     );
     send(
       cmd,
-      cmd === "start" || cmd === "testPlay" || cmd === "inspectNpc" || cmd === "testBag" || cmd === "testNpc" || cmd === "pick"
+      cmd === "start" || cmd === "testPlay" || cmd === "inspectNpc" || cmd === "testBag" || cmd === "testNpc" || cmd === "returnMenu" || cmd === "pick"
         ? {
             mode,
             recipe: mode === "gacha" ? {
-              ...o.dayRun, count:r.count, desired:r.desired.trim(), margin:r.margin,
+              ...o.dayRun, count:r.count, desired:r.desired.trim(), margin,
               approvedSilver: cmd === "start" && approveRolls ? r.count * 250 : 0,
             } : r,
             point,
@@ -500,6 +508,7 @@ export function Assist({
     void invoke("assist_stop");
     run(false);
     busySet(false);
+    setGachaStatus("");
     say("Stopped");
     arm(false);
   };
@@ -673,9 +682,9 @@ export function Assist({
               Turn all off
             </Btn>
           </div>
-          {status && (
+          {shownStatus && (
             <div role="status" className="assist-status">
-              {status}
+              {shownStatus}
             </div>
           )}
           {page === "Settings" && (
@@ -1027,10 +1036,10 @@ export function Assist({
                             <p>250 silver each · <strong>{(250 * r.count).toLocaleString()} silver max</strong></p>
                           </div>
                           <div>
-                            <Num label="Return early by (seconds)" n={r.margin / 1000} min={5}
-                              max={Math.max(5,Math.floor((o.dayRun.farmWait-o.dayRun.chairWait)/1000)-21)}
+                            <Num label="Return early by (seconds)" n={margin / 1000} min={30}
+                              max={Math.max(30,Math.floor((o.dayRun.farmWait-o.dayRun.chairWait)/1000)-21)}
                               set={s=>change({margin:s*1000})}/>
-                            <p>Tries Menu by <strong>{Math.max(0,(o.dayRun.farmWait-r.margin)/1000)}s</strong> after Play, including load time.</p>
+                            <p>Tries Menu by <strong>{Math.max(0,(o.dayRun.farmWait-margin)/1000)}s</strong> after Play, including load time.</p>
                           </div>
                         </div>
                         <div className="assist-status roll-review">
@@ -1047,10 +1056,14 @@ export function Assist({
                           <span className="hint">Both checks are read-only.</span>
                         </div>
                         <div className="row assist-wrap">
-                          <Btn disabled={!pid || locked} onClick={()=>action("testNpc")}><MousePointer2/> Test NPC click</Btn>
-                          <span className="hint">From Play, sit, deselect the chair and click Xenyari once, then try Menu after 7s. No purchase.</span>
+                          <Btn disabled={!pid || locked} onClick={()=>action("returnMenu")}>Return to Menu</Btn>
+                          <span className="hint">From the game HUD, retry Menu only. No Play, NPC or shop input.</span>
                         </div>
-                        <p className="hint">Keep scrolls visible. A missing shield, unclear result or target match ends the run. Menu can be delayed or blocked. Esc or changing focus stops all input, including Menu.</p>
+                        <div className="row assist-wrap">
+                          <Btn disabled={!pid || locked} onClick={()=>action("testNpc")}><MousePointer2/> Test NPC click</Btn>
+                          <span className="hint">Tests Menu after 7s. If blocked, choose the creature yourself and release the mouse for a retry. No purchase.</span>
+                        </div>
+                        <p className="hint">Keep scrolls visible. A missing shield, unclear result or target match ends the run. A chime means Menu is still blocked. Check for Play and return manually if needed. Esc or changing focus stops all input, including Menu.</p>
                       </>
                     )}
                     {mode !== "gacha" && <>

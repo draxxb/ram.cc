@@ -176,7 +176,7 @@ static class Worker {
             });
             thread.IsBackground=true;thread.Start();return;
         }
-        if((m.cmd=="start"||m.cmd=="pick"||(m.cmd=="testPlay"&&m.mode=="day")||((m.cmd=="inspectNpc"||m.cmd=="testBag"||m.cmd=="testNpc")&&m.mode=="gacha"))&&current.Enabled(m.mode))Automation.Begin(m);
+        if((m.cmd=="start"||m.cmd=="pick"||(m.cmd=="testPlay"&&m.mode=="day")||((m.cmd=="inspectNpc"||m.cmd=="testBag"||m.cmd=="testNpc"||m.cmd=="returnMenu")&&m.mode=="gacha"))&&current.Enabled(m.mode))Automation.Begin(m);
     }
     static void Reader(){
         try{

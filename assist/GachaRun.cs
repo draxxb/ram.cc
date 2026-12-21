@@ -380,7 +380,7 @@ partial class Automation {
             try{Visit();reason="Finished";}
             catch(EndVisit e){reason=e.Message;repeat=e.resume&&plan.CanContinue&&plan.Paid>paidBefore;}
             ReturnToMenu(reason);
-            if(!repeat)return reason+" · "+plan.Paid+" verified · "+plan.Paid*RollSession.Price+" silver · Menu confirmed";
+            if(!repeat)return reason+" · "+plan.Paid+" verified · "+plan.Paid*RollSession.Price+" silver · "+menuResult;
             Report("Chair cycle complete · waiting before Play",true);
             Wait(r.menuWait);
         }

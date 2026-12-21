@@ -20,7 +20,7 @@ class Recipe {
     public int count=1,gap=150,pick=250,wait=1000,after=300,arrive=120,hold=60;
     public string desired="";
     public int approvedSilver=0;
-    public int margin=10000;
+    public int margin=30000;
     public int playWait=3000,chairWait=500,farmWait=110000,menuWait=15000;
     public int low=0,high=0,gHold=200,gGap=20,chargeWait=500,rest=100;
     public bool weapons=false,nudge=false,sound=false;
@@ -30,6 +30,46 @@ class Recipe {
     public Step[] steps=new Step[0];
     public Dictionary<string,Spot> points=new Dictionary<string,Spot>();
 }
+// Timings use elapsed milliseconds. Never click after the HUD disappears,
+// while the player is moving the pointer, or during the Play transition.
+sealed class MenuRetry {
+    public const int WindowMs=24000;
+    public const int ConfirmMs=12000;
+    public int Clicks {get;private set;}
+    int next,quietUntil,seen;
+    Point? previous;
+    public bool Confirmed(bool play){
+        seen=play?seen+1:0;
+        return seen>=2;
+    }
+    public bool Ready(int now,Point cursor,bool down,bool inWorld){
+        if(down||(previous.HasValue&&previous.Value!=cursor))quietUntil=now+650;
+        previous=cursor;
+        return inWorld&&seen==0&&now<WindowMs&&now>=next&&now>=quietUntil&&!down;
+    }
+    public void Sent(int now,Point cursor){
+        previous=cursor;
+        Clicks++;
+        next=now+(Clicks==1?3500:2400);
+    }
+    public static void Test(){
+        var p=new Point(100,20);
+        var retry=new MenuRetry();
+        if(!retry.Ready(0,p,false,true))throw new Exception("First Menu missed");
+        retry.Sent(0,p);
+        if(retry.Ready(2000,p,false,true)||retry.Ready(3600,p,true,true)||
+            retry.Ready(4000,p,false,true)||retry.Ready(4500,Point.Empty,false,true)||
+            retry.Ready(5500,Point.Empty,false,false))throw new Exception("Interrupted manual input or loading");
+        if(!retry.Ready(5600,Point.Empty,false,true))throw new Exception("Missed retry");
+        retry.Sent(5600,p);
+        if(!retry.Ready(15500,p,false,true)||retry.Ready(WindowMs,p,false,true))
+            throw new Exception("Wrong Menu retry window");
+        if(retry.Confirmed(true)||retry.Ready(18000,p,false,true)||retry.Confirmed(false)||
+           retry.Confirmed(true)||!retry.Confirmed(true))throw new Exception("Play confirmation");
+        Console.WriteLine("Blocked Menu, mouse activity, late retry and stable Play OK");
+    }
+}
+
 partial class Automation {
     [DllImport("user32.dll")] static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr extra);
     [DllImport("user32.dll")] static extern uint MapVirtualKeyW(uint key,uint type);
@@ -337,31 +377,52 @@ partial class Automation {
             return p.HasValue?(Point?)new Point(box.X+p.Value.X,box.Y+p.Value.Y):null;
         }
     }
+    string menuResult="";
+    MenuRetry returning;
     void ReturnToMenu(string reason){
-        Report(reason+" · returning to menu",true);
+        Report(reason+" · returning to Menu",true);
         var elapsed=Stopwatch.StartNew();
-        long retryAt=0;
-        int tries=0,seen=0;
-        while(elapsed.ElapsedMilliseconds<25000){
-            if(elapsed.ElapsedMilliseconds>=10500&&(tries==0||InWorld()))break;
-            if(FindPlay().HasValue){
-                if(++seen>=2)return;
-                Wait(120);continue;
+        var retry=returning=new MenuRetry();
+        bool warned=false;
+        while(elapsed.ElapsedMilliseconds<MenuRetry.WindowMs+MenuRetry.ConfirmMs){
+            Check();
+            bool play=FindPlay().HasValue;
+            if(retry.Confirmed(play)){
+                menuResult="Menu confirmed · "+retry.Clicks+" clicks · "+(spawn==null?elapsed.ElapsedMilliseconds/1000+"s elapsed":spawn.ElapsedMilliseconds/1000+"s after Play");
+                returning=null;
+                return;
             }
-            seen=0;
-            if(tries<3&&elapsed.ElapsedMilliseconds>=retryAt&&Worker.GetAsyncKeyState(1)>=0){
+            if(play){Wait(130);continue;}
+            int now=(int)elapsed.ElapsedMilliseconds;
+            bool world=InWorld();
+            // During loading the days counter can be missing. An initial
+            // return still requires two matching Menu frames and ownership.
+            bool canTry=world||retry.Clicks==0;
+            if(now>=MenuRetry.WindowMs&&world)break;
+            if(!warned&&world&&now>=5000){
+                warned=true;
+                Report("Menu still blocked · finish the prompt in game and release the mouse · retrying",true);
+                try{System.Media.SystemSounds.Exclamation.Play();}catch{}
+            }
+            var pointer=Cursor.Position;
+            if(retry.Ready(now,pointer,Worker.GetAsyncKeyState(1)<0,canTry)){
                 var p=LocateMenu();
-                if(p.HasValue&&Worker.Owns(p.Value)){
-                    Aim(p.Value);Wait(85);
+                if(p.HasValue&&Worker.Owns(p.Value)&&Cursor.Position==pointer&&Worker.GetAsyncKeyState(1)>=0){
+                    Aim(p.Value);Wait(105);
                     var check=LocateMenu();
-                    if(check.HasValue&&Cursor.Position==p.Value&&Math.Abs(check.Value.X-p.Value.X)<5&&Math.Abs(check.Value.Y-p.Value.Y)<5){
-                        Tap(1,70);tries++;retryAt=elapsed.ElapsedMilliseconds+1600;
+                    if(check.HasValue&&Cursor.Position==p.Value&&Math.Abs(check.Value.X-p.Value.X)<5&&
+                       Math.Abs(check.Value.Y-p.Value.Y)<5&&Worker.Owns(p.Value)&&Worker.GetAsyncKeyState(1)>=0&&
+                       elapsed.ElapsedMilliseconds<MenuRetry.WindowMs){
+                        Tap(1,85);
+                        retry.Sent((int)elapsed.ElapsedMilliseconds,p.Value);
+                        Report("Menu click "+retry.Clicks+" · waiting for Play · "+(elapsed.ElapsedMilliseconds/1000)+"s elapsed",true);
                     }
                 }
             }
-            Wait(145);
+            Wait(125);
         }
-        throw new Exception(reason+(tries==0?" · Menu not located":" · Menu unconfirmed after "+tries+" clicks")+" · return manually now.");
+        returning=null;
+        throw new Exception(reason+(retry.Clicks==0?" · Menu unavailable":" · Menu unconfirmed after "+retry.Clicks+" clicks")+" · return manually now.");
     }
     void Round(){
         switch(m.mode){
@@ -409,7 +470,12 @@ partial class Automation {
                 }
                 window=Worker.Rect();Check();
             }
-            if(gacha&&(m.cmd=="start"||m.cmd=="inspectNpc"||m.cmd=="testBag"||m.cmd=="testNpc"))end=Gacha();
+            if(gacha&&m.cmd=="returnMenu"){
+                if(!InWorld()&&!FindPlay().HasValue)throw new Exception("Show the game HUD or Play first");
+                ReturnToMenu("Manual return");
+                end=menuResult;
+            }
+            else if(gacha&&(m.cmd=="start"||m.cmd=="inspectNpc"||m.cmd=="testBag"||m.cmd=="testNpc"))end=Gacha();
             else if(m.cmd=="testPlay"&&m.mode=="day"){PlayDay();end="Play verified · game HUD loaded · no chair input sent";}
             else if(m.cmd=="pick"){Learn();end="Point saved";}
             else {
@@ -426,12 +492,14 @@ partial class Automation {
             if(sound!=null)sound.Dispose();
             if(m.mode=="brew"&&m.cmd=="start"&&(end=="Finished"||end.StartsWith("Learned item")))
                 Notify("Alchemy / Smith · "+(end=="Finished"?"finished":"check ingredients")+" · "+done+" rounds");
+            if(returning!=null)end+=" · "+returning.Clicks+" Menu clicks · return unconfirmed";
             Report(end+(gacha||m.cmd=="pick"||m.cmd=="testPlay"?"":" · "+done+" completed"+Heard())+(failedAlert?" · Alert failed":""),false);
             Mode="";
         }
     }
     public static void Test(){
         if(Alerts.Valid("http://discord.com/api/webhooks/1234567890/12345678901234567890")||Alerts.Valid("https://example.org")||!Alerts.Valid("https://discord.com/api/webhooks/1234567890/12345678901234567890"))throw new Exception("Webhook validation failed");
+        MenuRetry.Test();
         var recipe=new Recipe{key="1",low=25,high=40,steps=new[]{new Step{key="2",clicks=2}}};
         var msg=new Message{recipe=recipe};
         var sim=new Automation(msg){trace=new List<string>()};

@@ -193,10 +193,10 @@ static class GachaScreen {
     public static int Cutoff(int dayWait,int margin){
         if(dayWait<15000||dayWait>3600000||margin<5000||dayWait-margin<10000)
             throw new Exception("Allow at least 10 seconds before the early return and a margin of 5 seconds or more.");
-        return dayWait-margin;
+        return dayWait-Math.Max(30000,margin);
     }
     public static void Test(){
-        if(Cutoff(110000,10000)!=100000||!Matches("Ignis","Scroll of Ignis")||
+        if(Cutoff(110000,10000)!=80000||Cutoff(110000,35000)!=75000||!Matches("Ignis","Scroll of Ignis")||
            Matches("Ignis","Greater Ignis")||Matches("","Scroll"))throw new Exception("Gacha settings");
         const string text="Xenyari Finished with your studying? It's 250 Silver for a new scroll.";
         if(!IsOffer(text,"I'll pay.","Bye")||IsOffer(text.Replace("250","1250"),"I'll pay.","Bye")||
