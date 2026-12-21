@@ -1,4 +1,5 @@
 # Local account and runtime data
+cursor-profile.json*
 store.json*
 AccountData.json*
 RAMSettings.ini

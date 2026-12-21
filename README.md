@@ -11,6 +11,12 @@ Open ram.cc.exe. Keep WebView2Loader.dll and the PlayerRollback folder beside it
 * Liquid Glass adds transparency controls to the sidebar. Select Clear glass to see through the window. Frosted glass and Windows Acrylic depend on Windows graphics settings.
 * Player Rollback opens the separate unsigned tool. Its build selection applies to every account using those Windows links. See its Readme.txt for restoration steps.
 
+## Roblox cursor
+
+Open **Player & cursor** and choose **Choose PNG**. Select a transparent PNG up to 4 MB and 2048 × 2048 pixels. Put the click point at the center. The preview fits the image inside a 64 × 64 square. Click **Apply cursor** to replace the standard near and far arrows on every local player build, then restart Roblox. All accounts share these files. In-game custom cursors, shift lock, and the Windows pointer are separate.
+
+ram.cc stores the selected PNG and a separate backup for each build in cursor-profile.json in the local manager data folder. It checks for new builds on startup, before manager launches and about every 30 seconds while open. If Roblox updates while ram.cc is closed, open ram.cc before starting the next session. **Restore default** switches off automatic reapplication and restores the original per-build arrows. It leaves a newer third-party replacement alone. Backups reflect the textures present before applying the override.
+
 ## Accounts
 
 Use the ram.cc wordmark to expand the sidebar and access transparency controls. The main table shows Username, Alias, Description and Status. Select one account to edit its alias and description on the right. Account control opens the full settings for that account. The clock opens recent games. Use the bookmark to remember your launch defaults. The AHK button opens scripts for the selected account.

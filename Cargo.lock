@@ -3434,6 +3434,7 @@ dependencies = [
 name = "ram-tauri"
 version = "0.4.2"
 dependencies = [
+ "png",
  "ram-core",
  "ram-win",
  "serde",

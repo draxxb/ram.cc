@@ -1,3 +1,4 @@
+import { CursorPanel } from "./Cursor";
 import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -299,13 +300,14 @@ export function Player() {
       <div className="page-title">
         <div>
           <small>ROBLOX PLAYER</small>
-          <h1>Player Rollback</h1>
+          <h1>Player &amp; cursor</h1>
         </div>
         <Btn onClick={load}>
           <RefreshCw />
           Refresh
         </Btn>
       </div>
+      <CursorPanel />
       <section className="pane feature">
         <History />
         <h2>Choose a player build</h2>

@@ -192,10 +192,14 @@ fn find_log(dir: &Path, start: i64, skew: i64, taken: &[PathBuf], trackers: &[St
 
 /// Starts the watcher thread.
 pub fn spawn_watcher(app: AppHandle) {
-    std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(2));
-        tick(&app);
-
+    std::thread::spawn(move || {
+        let mut cycle = 0;
+        loop {
+            if cycle == 0 { crate::cursor::check_updates(&app); }
+            cycle = (cycle + 1) % 15;
+            std::thread::sleep(Duration::from_secs(2));
+            tick(&app);
+        }
     });
 }
 

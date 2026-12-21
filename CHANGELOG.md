@@ -2,6 +2,7 @@
 
 ## ram.cc · 2026-12-21
 
+- Added local PNG cursor previews, automatic reapplication to new Player builds and a Restore default action with per-build backups.
 - Switched from RAM Glass to a lowercase white and green wordmark across the sidebar, window and Windows icons. Kept the existing data folder.
 - Added Menu saves, Play retries and a settling period for a zero silver balance. Disabled counters keep their original timestamps.
 - Separated HUD confirmation by client and added background window checks and Scan all accounts.

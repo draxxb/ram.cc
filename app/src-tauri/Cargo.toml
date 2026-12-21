@@ -35,4 +35,5 @@ ram-win = { path = "../../crates/ram-win" }
 tauri-plugin-updater = "2"
 zeroize = "1"
 sha2 = "0.11"
+png = "0.18"
 

@@ -404,6 +404,7 @@ fn restore_graphics(app: &AppHandle, xml_undo: Option<client_settings::XmlUndo>,
 fn run_launches(app: AppHandle, ids: Vec<AccountId>, target: LaunchTarget, model_target: Target, spacing: u32, scripts: Vec<u64>) {
     std::thread::spawn(move || {
         let http = WinHttp::new();
+        crate::cursor::check_updates(&app);
         let mut first = true;
         for id in ids {
             if !first && spacing > 0 {
