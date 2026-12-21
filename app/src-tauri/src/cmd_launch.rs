@@ -405,6 +405,7 @@ fn run_launches(app: AppHandle, ids: Vec<AccountId>, target: LaunchTarget, model
     std::thread::spawn(move || {
         let http = WinHttp::new();
         crate::cursor::check_updates(&app);
+        crate::skybox::check_updates(&app);
         let mut first = true;
         for id in ids {
             if !first && spacing > 0 {

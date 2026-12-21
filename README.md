@@ -9,13 +9,19 @@ Open ram.cc.exe. Keep WebView2Loader.dll and the PlayerRollback folder beside it
 * Settings → Transfer previews preferences from RAMSettings.ini. The first run automatically loads the neighboring recent games and list limit. Account import is separate. Set up the vault before importing sign-ins.
 * The Recent games clock beside the place name shows names and Place IDs. Choose a row to fill the launch box and clear the previous Job ID. Name lookups use public Roblox game data.
 * Liquid Glass adds transparency controls to the sidebar. Select Clear glass to see through the window. Frosted glass and Windows Acrylic depend on Windows graphics settings.
-* Player Rollback opens the separate unsigned tool. Its build selection applies to every account using those Windows links. See its Readme.txt for restoration steps.
+* Player mods → Player Rollback opens the separate unsigned tool. Its build selection applies to every account using those Windows links. See its Readme.txt for restoration steps.
 
-## Roblox cursor
+## Skybox
 
-Open **Player & cursor** and choose **Choose PNG**. Select a transparent PNG up to 4 MB and 2048 × 2048 pixels. Put the click point at the center. The preview fits the image inside a 64 × 64 square. Click **Apply cursor** to replace the standard near and far arrows on every local player build, then restart Roblox. All accounts share these files. In-game custom cursors, shift lock, and the Windows pointer are separate.
+In **Player mods → Skybox**, select Daybreak, Ember, Aurora or Starlight and click Apply. Or use **Choose image** for a full 360° panorama in 2:1 PNG or JPEG format, up to 8192 × 4096 pixels and 24 MB. The app processes it locally. The six outdoor textures are shared by every account using the player installation. Restart Roblox after a change. Experiences that load their own sky may ignore the replacement.
 
-ram.cc stores the selected PNG and a separate backup for each build in cursor-profile.json in the local manager data folder. It checks for new builds on startup, before manager launches and about every 30 seconds while open. If Roblox updates while ram.cc is closed, open ram.cc before starting the next session. **Restore default** switches off automatic reapplication and restores the original per-build arrows. It leaves a newer third-party replacement alone. Backups reflect the textures present before applying the override.
+ram.cc backs up the outdoor faces before applying changes. **Restore default** turns off reapplication and restores each build's original textures. Leave the local skybox folder in your manager data directory in place for recovery. The app checks at startup, before launching and about every 30 seconds while open. An incomplete or incompatible set is skipped and retried. If a Roblox update changes the texture format or location, the changer may need an update.
+
+## Roblox cursors
+
+Open **Player mods → Cursors**. Click **Choose PNG** under Standard cursor or Shift Lock cursor. Select a transparent PNG up to 4 MB and 2048 × 2048 pixels. Put the click point at the center. The standard arrows use a 64 × 64 square. Shift Lock uses 32 × 32. Click **Apply cursor** and restart Roblox. All accounts share these textures. Each cursor has its own **Restore default** button. Games may use custom pointers. The Windows pointer stays unchanged.
+
+ram.cc stores the selected PNG and a separate backup for each build in cursor-profile.json or shift-lock-profile.json in the local manager data folder. It checks for new builds on startup, before manager launches and about every 30 seconds while open. If Roblox updates while ram.cc is closed, open ram.cc before starting the next session. **Restore default** switches off automatic reapplication and restores the original per-build arrows. It leaves a newer third-party replacement alone. Backups reflect the textures present before applying the override.
 
 ## Accounts
 

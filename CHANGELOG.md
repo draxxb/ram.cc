@@ -2,6 +2,8 @@
 
 ## ram.cc · 2026-12-21
 
+- Added four built-in skies, a 2:1 panorama importer and automatic skybox reapplication. Each build has its own original outdoor textures for restoration.
+- Added a separate Shift Lock cursor and independent restore controls in Player mods.
 - Added local PNG cursor previews, automatic reapplication to new Player builds and a Restore default action with per-build backups.
 - Switched from RAM Glass to a lowercase white and green wordmark across the sidebar, window and Windows icons. Kept the existing data folder.
 - Added Menu saves, Play retries and a settling period for a zero silver balance. Disabled counters keep their original timestamps.

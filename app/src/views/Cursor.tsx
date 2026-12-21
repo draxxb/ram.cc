@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { MousePointer2, RotateCcw, Upload } from "lucide-react";
+import { Crosshair, MousePointer2, RotateCcw, Upload } from "lucide-react";
 import { Btn } from "../components";
 import { useApp } from "../store";
 
@@ -10,7 +10,9 @@ function preview(bytes: number[]) {
   return "data:image/png;base64," + btoa(String.fromCharCode(...bytes));
 }
 
-export function CursorPanel() {
+export function CursorPanel({ shift = false }: { shift?: boolean }) {
+  const size = shift ? 32 : 64;
+  const label = shift ? "Shift Lock cursor" : "Standard cursor";
   const { toast } = useApp();
   const input = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<Status>();
@@ -19,12 +21,12 @@ export function CursorPanel() {
   const [name, setName] = useState("");
   useEffect(() => {
     let alive = true;
-    const refresh = () => invoke<Status>("cursor_status").then(s => { if (alive) setStatus(s); })
+    const refresh = () => invoke<Status>("cursor_status", { shift }).then(s => { if (alive) setStatus(s); })
       .catch(e => { if (alive) toast(String(e), "bad"); });
     refresh();
     window.addEventListener("focus", refresh);
     return () => { alive = false; window.removeEventListener("focus", refresh); };
-  }, []);
+  }, [shift]);
   const pick = async (file?: File) => {
     if (!file) return;
     setBusy(true);
@@ -37,15 +39,15 @@ export function CursorPanel() {
       }
       const image = await createImageBitmap(file);
       const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = 64;
+      canvas.width = canvas.height = size;
       const ctx = canvas.getContext("2d")!;
-      const scale = Math.min(64 / image.width, 64 / image.height);
+      const scale = Math.min(size / image.width, size / image.height);
       const w = Math.max(1, Math.round(image.width * scale));
       const h = Math.max(1, Math.round(image.height * scale));
       ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(image, Math.floor((64-w)/2), Math.floor((64-h)/2), w, h);
+      ctx.drawImage(image, Math.floor((size-w)/2), Math.floor((size-h)/2), w, h);
       image.close();
-      if (!ctx.getImageData(0,0,64,64).data.some((n,i) => i % 4 === 3 && n > 25)) {
+      if (!ctx.getImageData(0,0,size,size).data.some((n,i) => i % 4 === 3 && n > 25)) {
         throw Error("That image appears transparent. Choose a visible cursor.");
       }
       const png = await new Promise<Blob>((resolve,reject) =>
@@ -58,7 +60,7 @@ export function CursorPanel() {
   const apply = async (image: number[] | null) => {
     setBusy(true);
     try {
-      const s = await invoke<Status>("set_cursor", { image });
+      const s = await invoke<Status>("set_cursor", { image, shift });
       setStatus(s);
       setDraft(undefined);
       setName("");
@@ -68,24 +70,24 @@ export function CursorPanel() {
     finally { setBusy(false); }
   };
   const selected = draft ?? status?.selected;
-  return <section className="pane cursor-panel">
+  return <section className="pane cursor-panel" aria-label={label}>
     <div className="cursor-preview" aria-label="Cursor preview">
-      {selected ? <img width="64" height="64" src={preview(selected)} alt="Selected cursor" /> : <MousePointer2 size={28} />}
+      {selected ? <img width={size} height={size} src={preview(selected)} alt="Selected cursor" /> : shift ? <Crosshair size={28} /> : <MousePointer2 size={28} />}
     </div>
     <div style={{ minWidth: 0 }}>
-      <div className="row"><h3>Roblox cursor</h3>
+      <div className="row"><h3>{label}</h3>
         <span className="cursor-badge">{draft ? "Preview" : status?.selected ? "Custom" : "Default"}</span>
       </div>
-      <p className="wrap">{name || "Use a transparent PNG with the click point in the center."} Fits a 64 × 64 square. Applies to standard mouse arrows on all accounts.</p>
+      <p className="wrap">{name || "Use a transparent PNG with the click point in the center."} Fits a {size} × {size} square. {shift ? "Only changes the pointer shown during Shift Lock." : "Changes the near and far arrows."}</p>
       <div className="row cursor-actions">
         <input ref={input} hidden type="file" accept="image/png,.png" onChange={e => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
         <Btn disabled={busy} onClick={() => input.current?.click()}><Upload />Choose PNG</Btn>
         {draft && <Btn kind="primary" disabled={busy} onClick={() => apply(draft)}>Apply cursor</Btn>}
         {draft && <Btn disabled={busy} onClick={() => { setDraft(undefined); setName(""); }}>Cancel</Btn>}
-        <Btn disabled={busy || !status?.selected} onClick={() => apply(null)}><RotateCcw />Restore default</Btn>
+        <Btn aria-label={"Restore default " + label.toLowerCase()} disabled={busy || !status?.selected} onClick={() => apply(null)}><RotateCcw />Restore default</Btn>
       </div>
       <p className="hint">{status?.builds ?? 0} compatible builds · {status?.pending ? "Some files need a retry. " : ""}
-        {status?.selected ? "Reapplies after Roblox updates. " : "Each build’s original arrows are backed up before applying. "}
+        {status?.selected ? "Reapplies after Roblox updates. " : "The original is saved separately for each build. "}
         Restart Roblox after changes. Games with their own cursors may override this.
       </p>
     </div>

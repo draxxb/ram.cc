@@ -13,6 +13,8 @@ mod state;
 mod svc;
 mod studio;
 mod cursor;
+mod skies;
+mod skybox;
 mod rogue;
 mod silver;
 mod transfer;
@@ -45,6 +47,7 @@ pub fn run() {
         .manage::<Shared>(Mutex::new(AppState::init()))
         .manage(cmd_update::UpdateSlot::default())
         .invoke_handler(tauri::generate_handler![
+            skybox::skybox,skybox::skybox_previews,skybox::skybox_panorama,
             cursor::cursor_status, cursor::set_cursor,
             glass_effect, rogue::rogue_status, rogue::rescan, rogue::clear_rogue, studio::refresh_titles, studio::player_info, studio::open_rollback, studio::save_script, studio::remove_script, studio::script_status, studio::stop_script,studio::stop_macros,
             transfer::read_legacy, transfer::apply_legacy,

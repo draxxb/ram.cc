@@ -1,5 +1,9 @@
 # Local account and runtime data
+/skybox/
+*.dds
+*.tex
 cursor-profile.json*
+shift-lock-profile.json*
 store.json*
 AccountData.json*
 RAMSettings.ini

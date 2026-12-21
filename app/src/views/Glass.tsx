@@ -1,3 +1,4 @@
+import { SkyboxPanel } from "./Skybox";
 import { CursorPanel } from "./Cursor";
 import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
@@ -197,8 +198,8 @@ export function Welcome({
         <button className="pane" onClick={() => go("player")}>
           <History />
           <ArrowUpRight />
-          <b>Player Rollback</b>
-          <span>Inspect and switch player builds.</span>
+          <b>Player mods</b>
+          <span>Choose a skybox, customize cursors or open PlayerRollback.</span>
         </button>
       </div>
       {vault && (
@@ -294,20 +295,29 @@ function useInfo() {
 }
 export function Player() {
   const { data, load } = useInfo();
+  const [tab, setTab] = useState("Skybox");
   const { toast } = useApp();
   return (
     <div className="desk">
       <div className="page-title">
         <div>
           <small>ROBLOX PLAYER</small>
-          <h1>Player &amp; cursor</h1>
+          <h1>Player mods</h1>
         </div>
         <Btn onClick={load}>
           <RefreshCw />
           Refresh
         </Btn>
       </div>
-      <CursorPanel />
+      <div className="mod-tabs" role="group" aria-label="Player tools">
+        {["Skybox","Cursors","Player Rollback"].map(t => <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}
+      </div>
+      <div className="mod-content" hidden={tab !== "Skybox"}><SkyboxPanel /></div>
+      <div className="mod-content" hidden={tab !== "Cursors"}>
+        <CursorPanel />
+        <CursorPanel shift />
+      </div>
+      <div className="mod-content" hidden={tab !== "Player Rollback"}>
       <section className="pane feature">
         <History />
         <h2>Choose a player build</h2>
@@ -357,6 +367,7 @@ export function Player() {
           Older clients can have security issues or require an update.
         </p>
       </section>
+      </div>
     </div>
   );
 }

@@ -94,7 +94,7 @@ function Shell() {
       </span>
     </div>
   );
-  const tabs: Array<[View, string, React.ReactNode]> = [["accounts", "Accounts", <Users />], ["scripts", "AHK scripts", <Keyboard />], ["rogue","Rogue Lineage",<Heart />], ["clients", "Clients", <Activity />], ["player", "Player & cursor", <History />], ["diagnostics", "Diagnostics", <Stethoscope />], ["settings", "Settings", <SettingsIcon />]];
+  const tabs: Array<[View, string, React.ReactNode]> = [["accounts", "Accounts", <Users />], ["scripts", "AHK scripts", <Keyboard />], ["rogue","Rogue Lineage",<Heart />], ["clients", "Clients", <Activity />], ["player", "Player mods", <History />], ["diagnostics", "Diagnostics", <Stethoscope />], ["settings", "Settings", <SettingsIcon />]];
 
   return (
     <div className={view === "accounts" && accounts.length && !expanded ? "shell slim" : "shell"}>
