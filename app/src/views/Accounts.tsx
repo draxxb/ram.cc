@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { Counters } from "./Rogue";
+import { Counters, hasOneLife } from "./Rogue";
 import { Recent } from "./Recent";
 import { AccountScripts, Welcome, Review, type Request } from "./Glass";
 import { Pause, Coins, Sun, Power, Palette, SlidersHorizontal, Gamepad2, History, Heart, Keyboard, Bookmark, Plus, Download, RefreshCw, Trash2, Globe, KeyRound, Star, Crown, Play, UserPlus, Search, Gauge, Copy, ClipboardPaste, FolderInput, ArrowDownAZ, CookingPot } from "lucide-react";
@@ -435,10 +435,11 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
                 const ls = launchStatus[a.id];
                 const sub = subtitle(a, hide, ls);
                 const on = selectedIds.has(a.id);
+                const showHud = countersVisible(a);
                 const dropCls = drag?.active && drag.over === a.id && !drag.ids.includes(a.id) ? (drag.after ? "drop-after" : "drop-before") : "";
                 const moving = drag?.active && drag.ids.includes(a.id);
                 return (
-                  <div key={a.id} data-id={a.id} className={`acct ${countersVisible(a)?"has-rogue":""} ${on ? "selected" : ""} ${dropCls} ${moving ? "moving" : ""}`}
+                  <div key={a.id} data-id={a.id} data-last-life={(showHud && hasOneLife(a)) || undefined} className={`acct ${showHud?"has-rogue":""} ${on ? "selected" : ""} ${dropCls} ${moving ? "moving" : ""}`}
                     onClick={(e) => select(a, e)} onDoubleClick={() => { setSelected([a.id]); void join([a.id]); }}
                     onContextMenu={(e) => openMenu(a, e)} onPointerDown={(e) => onRowPointerDown(a, e)}>
                     <label className="check" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
@@ -456,7 +457,7 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
                     <span className={`ellipsis cell ${ls?.state === "Failed" ? "bad" : ""}`} title={a.notes || sub}>{ls && ls.state !== "Running" && ls.message ? ls.message : a.notes || <i>—</i>}</span>
                     <div className="acct-state">
                       <StatusBadge a={a}/>
-                      {countersVisible(a)&&<Counters a={a}/>}
+                      {showHud&&<Counters a={a}/>}
                       <span className="balance">{a.client === "Running" ? <span className="accent">● In game</span> : a.robux != null ? "R$ " + a.robux.toLocaleString() : a.has_cookie ? <KeyRound aria-label="Cookie stored"/> : null}</span>
                     </div>
                   </div>
