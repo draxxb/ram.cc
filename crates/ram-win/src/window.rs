@@ -14,6 +14,29 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::util::{map_err, open_verified, other, top_level_windows, Handle};
 
+/// Use Windows' shared icon resource from the manager executable for
+/// the taskbar. The WebView runtime already installs the title bar icon.
+pub fn set_manager_taskbar_icon(handle: isize) {
+    use windows::Win32::Foundation::{HINSTANCE, LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongPtrW, LoadIconW, SendMessageW, GWLP_HINSTANCE, ICON_BIG,
+        IDI_APPLICATION, WM_SETICON,
+    };
+    if pid_of_window(handle) != Some(std::process::id()) {
+        return;
+    }
+    let hwnd = HWND(handle as _);
+    unsafe {
+        let module = HINSTANCE(GetWindowLongPtrW(hwnd, GWLP_HINSTANCE) as _);
+        // Tauri embeds the application icon at resource ID 32512.
+        if !module.0.is_null() {
+            if let Ok(icon) = LoadIconW(Some(module), IDI_APPLICATION) {
+                SendMessageW(hwnd, WM_SETICON, Some(WPARAM(ICON_BIG as usize)), Some(LPARAM(icon.0 as _)));
+            }
+        }
+    }
+}
+
 /// [`WindowApi`] for client windows.
 ///
 /// The main window of a process is its largest visible, unowned top-level

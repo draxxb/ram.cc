@@ -110,6 +110,11 @@ pub fn run() {
             cmd_update::open_url,
         ])
         .setup(|app| {
+            if let Some(window) = app.get_webview_window("main") {
+                if let Ok(hwnd) = window.hwnd() {
+                    ram_win::window::set_manager_taskbar_icon(hwnd.0 as isize);
+                }
+            }
             cmd_diag::spawn_watcher(app.handle().clone());
             Ok(())
         })
