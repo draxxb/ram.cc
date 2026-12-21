@@ -414,7 +414,7 @@ export function Transfer() {
       await invoke("apply_legacy", { path: data.path, keys });
       await refresh();
       finish(true);
-      toast("Preferences saved to RAM Glass.", "good");
+      toast("Preferences saved to ram.cc.", "good");
     } catch (e) {
       toast(String(e), "bad");
     } finally {
@@ -674,7 +674,7 @@ export function Scripts() {
         </div>
         <div className="macro-controls">
           {selectedAccount&&<Toggle label="Stop all macros when this account closes"
-            hint="Applies to every RAM Glass macro tied to that Roblox window. Turn off to follow each script’s exit setting."
+            hint="Applies to every ram.cc macro tied to that Roblox window. Turn off to follow each script’s exit setting."
             checked={selectedAccount.stop_macros_on_exit}
             onChange={async stop_macros_on_exit=>{
               try {await api.updateAccount({id,stop_macros_on_exit});await refresh()}
@@ -685,7 +685,7 @@ export function Scripts() {
             <Btn disabled={!mine.some(j=>j.pid===null)} onClick={()=>stopGroup(id,true)}>Cancel queued</Btn>
             <Btn kind="danger" disabled={!activeJobs.length} onClick={()=>stopGroup(null)}><Square/>Stop all · {activeJobs.length}</Btn>
           </div>
-          <div className="hint">Stop all covers all accounts. Scripts started outside RAM Glass are left running.</div>
+          <div className="hint">Stop all covers all accounts. Scripts started outside ram.cc are left running.</div>
         </div>
         {!profiles.length && (
           <p>
@@ -992,7 +992,7 @@ function Editor({
       </div>
       <div className="hint">
         Only approve scripts and interpreters you trust. Saving approves their
-        current contents. Closing RAM Glass stops all managed scripts.
+        current contents. Closing ram.cc stops all managed scripts.
       </div>
     </Modal>
   );

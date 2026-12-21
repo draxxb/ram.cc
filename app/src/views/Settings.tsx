@@ -298,9 +298,9 @@ export function SettingsView({ onNeedUnlock, onShowTour }: { onNeedUnlock: () =>
       </section>
 
       <section className="card">
-        <div className="card-h">About RAM Glass</div>
+        <div className="card-h">About ram.cc</div>
           <div className="card-b">
-            <div>RAM Glass · Based on percosz/RAM {snap.version}. This custom build has automatic updates turned off.</div>
+            <div>ram.cc · Based on percosz/RAM {snap.version}. This custom build has automatic updates turned off.</div>
           <div className="row"><Btn sm kind="ghost" onClick={() => api.openUrl(`https://github.com/${snap.github_repo}/releases`).catch(() => {})}>Upstream releases on GitHub</Btn></div>
           <div className="hint">A rewrite of <b>Roblox Account Manager</b> by ic3w0lf22 (GPL‑3.0). Cookie check and performance model from RoALT (MIT); embedded-browser ideas from alyae (GPL‑3.0); layout cues from niccs' RAM v4 (GPL‑3.0). Not affiliated with Roblox Corporation. See NOTICE.md.</div>
         </div>

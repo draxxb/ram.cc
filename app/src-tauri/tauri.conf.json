@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "RAM Glass",
+  "productName": "ram.cc",
   "version": "0.4.2",
   "identifier": "app.ram.glass",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "RAM Glass",
+        "title": "ram.cc",
         "width": 1240,
         "height": 780,
         "minWidth": 960,

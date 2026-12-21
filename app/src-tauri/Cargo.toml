@@ -10,7 +10,7 @@ name = "ram_tauri_lib"
 crate-type = ["rlib"]
 
 [[bin]]
-name = "RAM-Glass"
+name = "ram-cc"
 path = "src/main.rs"
 
 [features]

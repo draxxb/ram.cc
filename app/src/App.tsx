@@ -100,9 +100,9 @@ function Shell() {
     <div className={view === "accounts" && accounts.length && !expanded ? "shell slim" : "shell"}>
       <Waves /><aside className="sidebar">
         <button type="button" className="brand" disabled={view !== "accounts" || !accounts.length}
-          title={view==="accounts" && accounts.length ? (expanded ? "Collapse sidebar" : "Expand sidebar") : "RAM Glass"}
+          title={view==="accounts" && accounts.length ? (expanded ? "Collapse sidebar" : "Expand sidebar") : "ram.cc"}
           onClick={()=>{localStorage.setItem("ram-expanded", expanded ? "0" : "1");expand(!expanded)}}>
-          <div className="gem"><i /></div><b>RAM <em>Glass</em></b>
+          <b className="wordmark">ram<em>.cc</em></b>
         </button>
         {tabs.map(([id, name, icon]) => (
           <button key={id} title={name} aria-label={name} data-tour={`nav-${id}`} className={`nav ${view === id || (id==="settings"&&view==="transfer") ? "active" : ""}`} onClick={() => setView(id)}>
@@ -116,7 +116,7 @@ function Shell() {
             <span className="grow ellipsis">{update.state === "installing" ? `Installing ${update.version}…` : update.state === "downloading" ? `Downloading ${update.version}…` : `RAM ${update.version} available`}</span>
           </div>
         )}
-        {snap?.settings.theme==="Glass"&&<GlassControl/>}<div className="version">RAM  {snap?.version || "0.4.2"} &nbsp; / &nbsp; GLASS</div>{vaultPill}
+        {snap?.settings.theme==="Glass"&&<GlassControl/>}<div className="version">ram.cc &nbsp; {snap?.version || "0.4.2"}</div>{vaultPill}
       </aside>
       <main className="content">
         {view === "accounts" && <AccountsView go={setView} onNeedUnlock={() => setUnlock(true)} />}

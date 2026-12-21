@@ -6,7 +6,14 @@
 .shell.slim { grid-template-columns:68px minmax(0,1fr) }
 .slim .sidebar { padding:16px 10px 12px; align-items:center; gap:6px; overflow-x:hidden }
 .slim .brand { padding:1px 0 16px }
-.slim .sidebar :is(.brand b,.nav>span:not(.pip),.version,.glass-control,.grow) {display:none}
+.sidebar button.brand .wordmark {
+  font: 500 31px/1 "Segoe UI", sans-serif;
+  color: #fff; letter-spacing: -.035em; white-space: nowrap;
+  text-shadow: 0 1px 4px #1118;
+}
+.sidebar button.brand .wordmark em {font: inherit; color: #7bc52b}
+.slim .sidebar button.brand .wordmark {font-size: 16px; letter-spacing: -.045em}
+.slim .sidebar :is(.nav>span:not(.pip),.version,.glass-control,.grow) {display:none}
 .slim .nav {justify-content:center; position:relative; padding:0; width:42px; height:41px}
 .slim .nav svg {width:19px;height:19px}
 .slim .nav .pip {position:absolute;right:5px;top:6px}
