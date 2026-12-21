@@ -1510,6 +1510,29 @@ mod close_tests {
         assert!(v.is_some());
     }
     #[test]
+    #[ignore = "requires two overlapping local HUD fixtures"]
+    fn overlapping_hud_windows() {
+        for _ in 0..2 {
+            for (tag, expected) in [("A", (3, 10, 1430)), ("B", (2, 11, 110))] {
+                let key = ProcKey {
+                    pid: std::env::var(format!("HUD_{tag}_PID"))
+                        .unwrap()
+                        .parse()
+                        .unwrap(),
+                    start_time: std::env::var(format!("HUD_{tag}_FT"))
+                        .unwrap()
+                        .parse()
+                        .unwrap(),
+                };
+                let result = ram_win::hud::covered(key, |w, b, c| {
+                    let (l, d) = read(w, b)?;
+                    Some((l, d, crate::silver::read(224, c)?))
+                });
+                assert_eq!(result, Some((false, Some(expected))));
+            }
+        }
+    }
+    #[test]
     #[ignore = "interactive test with a disposable local HUD window"]
     fn exercise_window() {
         let pid = std::env::var("GLASS_TEST_PID").unwrap().parse().unwrap();
