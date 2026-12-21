@@ -103,14 +103,29 @@ fn spawn(app: AppHandle, s: &AppState, id: u64, key: ProcKey) -> Result<Session,
             let _ = app.emit("assist-event", json!({"id":id,"pid":key.pid,"data":data}));
         };
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            if let Ok(data) = serde_json::from_str(&line) {
+            if let Ok(data) = serde_json::from_str::<Value>(&line) {
                 if WORKER
                     .lock()
                     .unwrap()
                     .as_ref()
                     .is_some_and(|w| w.serial == serial)
                 {
-                    send(data);
+                    // A one-shot balance check is scoped to this linked helper.
+                    // Never consult cached account data or publish it to the UI.
+                    if data["kind"] == "rollBalance" {
+                        if let Some(request) = data["request"].as_u64() {
+                            let amount = ram_win::hud::silver(key, crate::silver::read);
+                            let reply = json!({
+                                "cmd":"rollBalance", "request":request,
+                                "amount": amount.map(i64::from).unwrap_or(-1)
+                            });
+                            if let Some(w) = WORKER.lock().unwrap().as_ref().filter(|w| w.serial == serial) {
+                                let _ = w.tx.try_send(reply.to_string());
+                            }
+                        }
+                    } else {
+                        send(data);
+                    }
                 }
             }
         }
@@ -146,11 +161,11 @@ pub fn assist_command(
         .find(|k| k.pid == pid && linked(&s, **k) == Some(id))
         .copied()
         .ok_or("Join Rogue Lineage on this account first.")?;
-    // Only an explicit Day Farm action can transfer focus. Do not keep
+    // Only an explicit Day Farm or Gacha action can transfer focus. Do not keep
     // reactivating a client after the user intentionally switches away.
     let day = message["mode"] == "day" && message["options"]["day"] == true;
     let gacha = message["mode"] == "gacha" && message["options"]["gacha"] == true;
-    if (day || gacha) && matches!(message["cmd"].as_str(), Some("start" | "testPlay" | "pick" | "inspectNpc")) {
+    if (day || gacha) && matches!(message["cmd"].as_str(), Some("start" | "testPlay" | "pick" | "inspectNpc" | "testBag")) {
         use ram_core::platform::WindowApi;
         if ram_win::window::foreground_pid() != Some(key.pid) {
             // Windows may deny foreground activation. The helper waits for

@@ -27,6 +27,7 @@ fn main() {
         "Automation",
         "DayScreen",
         "GachaScreen",
+        "GachaRun",
         "Sound",
         "Alerts",
         "Meter",

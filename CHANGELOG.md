@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.8
+
+- Gacha equips the Day Farm chair after Play, waits for each manual creature choice and resumes on the verified 250 silver offer.
+- Set a target scroll and approve a per-run spending cap. Each new roll requires a confirmed debit and a new visible scroll. Check the inventory reader without spending.
+- Reuse the Day Farm cutoff and menu delay across chair cycles. The return timer keeps running during OCR.
+
 ## 0.5.7
 
 - Use Find moves on the Automation tab to refresh key lists without switching tabs or enabling cooldowns.

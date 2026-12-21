@@ -33,6 +33,7 @@ class Options {
     }
 }
 class Message {
+    public int request=0,amount=-1;
     public string cmd="",mode="",point="";
     public Options options=null;
     public Recipe recipe=null;
@@ -175,7 +176,7 @@ static class Worker {
             });
             thread.IsBackground=true;thread.Start();return;
         }
-        if((m.cmd=="start"||m.cmd=="pick"||(m.cmd=="testPlay"&&m.mode=="day")||(m.cmd=="inspectNpc"&&m.mode=="gacha"))&&current.Enabled(m.mode))Automation.Begin(m);
+        if((m.cmd=="start"||m.cmd=="pick"||(m.cmd=="testPlay"&&m.mode=="day")||((m.cmd=="inspectNpc"||m.cmd=="testBag")&&m.mode=="gacha"))&&current.Enabled(m.mode))Automation.Begin(m);
     }
     static void Reader(){
         try{
@@ -183,6 +184,7 @@ static class Worker {
             while((line=Console.ReadLine())!=null){
                 var msg=new JavaScriptSerializer().Deserialize<Message>(line);
                 if(msg.cmd=="quit")break;
+                if(msg.cmd=="rollBalance"){Automation.ReceiveBalance(msg.request,msg.amount);continue;}
                 if(msg.cmd=="stop")Automation.Cancel();
                 messages.Enqueue(msg);
             }
@@ -192,7 +194,7 @@ static class Worker {
         if(args.Length==3 && args[0]=="--layout"){ManaLayout.Fixture(args[1],args[2]);return 0;}
         if(args.Length==2 && args[0]=="--cards"){Cooldown.Preview(args[1]);return 0;}
         if(args.Length==2 && args[0]=="--fixture"){Scanner.Fixture(args[1]);return 0;}
-        if(args.Length==1 && args[0]=="--test"){Automation.Test();DayScreen.Test();GachaScreen.Test();Sound.Test();Scanner.Test();ManaLayout.Test();return 0;}
+        if(args.Length==1 && args[0]=="--test"){Automation.Test();DayScreen.Test();GachaScreen.Test();RollSession.Test();Sound.Test();Scanner.Test();ManaLayout.Test();return 0;}
         if(args.Length!=3)return 2;
         SetProcessDpiAwarenessContext(new IntPtr(-4));
         process=Process.GetProcessById(int.Parse(args[0]));Game=new IntPtr(long.Parse(args[2]));

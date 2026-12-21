@@ -442,8 +442,10 @@ export function Assist({
   const r = runFor(o, mode);
   const missing =
     mode === "gacha"
-      ? o.dayRun.farmWait - r.margin < 10000
-        ? "Increase Day Farm seated time or reduce the margin to leave at least 10 seconds."
+      ? r.count > 1 && r.desired.replace(/[^a-z0-9]/gi, "").replace(/^scroll(of)?|scroll$/i, "").length < 3
+        ? "Enter your target scroll before approving multiple rolls."
+        : o.dayRun.farmWait - r.margin - o.dayRun.chairWait < 21000
+        ? "Increase Day Farm seated time or reduce the margin to leave at least 21 seconds after the chair delay."
         : ""
       : mode === "snap"
       ? !o.bar
@@ -466,7 +468,7 @@ export function Assist({
     arm(false);
     save((prev) => replaceRun(prev, mode, p));
   };
-  const action = (cmd: string, point = "", allowOnePurchase = false) => {
+  const action = (cmd: string, point = "", approveRolls = false) => {
     if (!pid || running || busy) return;
     arm(false);
     busySet(true);
@@ -479,10 +481,13 @@ export function Assist({
     );
     send(
       cmd,
-      cmd === "start" || cmd === "testPlay" || cmd === "inspectNpc" || cmd === "pick"
+      cmd === "start" || cmd === "testPlay" || cmd === "inspectNpc" || cmd === "testBag" || cmd === "pick"
         ? {
             mode,
-            recipe: mode === "gacha" ? { ...r, farmWait:o.dayRun.farmWait, playWait:o.dayRun.playWait, allowOnePurchase } : r,
+            recipe: mode === "gacha" ? {
+              ...o.dayRun, count:r.count, desired:r.desired.trim(), margin:r.margin,
+              approvedSilver: cmd === "start" && approveRolls ? r.count * 250 : 0,
+            } : r,
             point,
             hook: cmd === "start" && notify ? webhook.trim() : "",
             screenshot: notify && mode === "day" && shot,
@@ -954,7 +959,7 @@ export function Assist({
                       brew: "Combine hotbar ingredients or learned inventory cards in sequence.",
                       sell: "Appraise and confirm the sale of a learned inventory item.",
                       day: "Play, equip a chair, sit, wait and return to the menu.",
-                      gacha: "Open the NPC dialogue and watch for the early return deadline.",
+                      gacha: "Sit, choose each creature in game and repeat until your scroll or spending limit.",
                     }[mode],
                   )}
                   <Btn
@@ -978,12 +983,14 @@ export function Assist({
                   <div className="assist-status">{missing}</div>
                 )}
                 {confirm && mode === "gacha" && o.gacha && !missing && (
-                  <div className="assist-status">
-                    <strong>One run on {nameOf(account.username)}</strong>
-                    <p>Complete the CAPTCHA in game. Choose whether ram.cc can click “I’ll pay” once for Xenyari’s 250 silver offer. This choice expires after this run.</p>
+                  <div className="assist-status roll-review">
+                    <strong>Confirm on {nameOf(account.username)} · {r.desired.trim() || "Any scroll"}</strong>
+                    <p>Up to {r.count} {r.count === 1 ? "roll" : "rolls"} at 250 silver each. Pick the creature in game each time. ram.cc then pays automatically and checks your inventory. Approval ends with this run.</p>
                     <div className="row assist-wrap">
-                      <Btn disabled={locked || !pid} onClick={() => action("start")}>I’ll pay manually</Btn>
-                      <Btn disabled={locked || !pid} kind="primary" onClick={() => action("start", "", true)}>Allow one roll · 250 silver</Btn>
+                      <Btn disabled={locked || !pid} kind="primary" onClick={() => action("start", "", true)}>
+                        Approve up to {(r.count * 250).toLocaleString()} silver
+                      </Btn>
+                      {r.count === 1 && <Btn disabled={locked || !pid} onClick={() => action("start")}>I’ll pay manually</Btn>}
                       <Btn onClick={() => arm(false)}>Cancel</Btn>
                     </div>
                   </div>
@@ -1007,33 +1014,39 @@ export function Assist({
                   <fieldset className="assist-pane" disabled={locked}>
                     {mode === "gacha" && (
                       <>
-                        <div className="assist-grid">
+                        <div className="assist-grid roll-settings">
                           <div>
                             <Field label="Desired scroll">
-                              <input className="input" placeholder="Enter the spell or scroll name"
-                                value={r.desired} maxLength={60}
-                                onChange={e=>change({desired:e.target.value})}/>
+                              <input className="input" placeholder="e.g. Velo" value={r.desired} maxLength={60}
+                                onChange={e => change({desired:e.target.value})}/>
                             </Field>
-                            <p>Looks for the name on a visible hotbar card. Leave blank to use the timer only.</p>
+                            <p>Stops if you already have it. Required for multiple rolls.</p>
                           </div>
                           <div>
-                            <Num label="Return early by (seconds)" n={r.margin / 1000}
-                              min={5} max={Math.max(5,Math.floor(o.dayRun.farmWait / 1000)-10)}
+                            <Num label="Maximum rolls" n={r.count} min={1} max={500} set={count => change({count})}/>
+                            <p>250 silver each · <strong>{(250 * r.count).toLocaleString()} silver max</strong></p>
+                          </div>
+                          <div>
+                            <Num label="Return early by (seconds)" n={r.margin / 1000} min={5}
+                              max={Math.max(5,Math.floor((o.dayRun.farmWait-o.dayRun.chairWait)/1000)-21)}
                               set={s=>change({margin:s*1000})}/>
-                            <p>Day Farm · {o.dayRun.farmWait/1000}s. Try Menu by {Math.max(0,(o.dayRun.farmWait-r.margin)/1000)}s from Play.</p>
+                            <p>Tries Menu by <strong>{Math.max(0,(o.dayRun.farmWait-r.margin)/1000)}s</strong> after Play, including load time.</p>
                           </div>
                         </div>
+                        <div className="assist-status roll-review">
+                          <div className="row apart assist-wrap">
+                            <strong>Day Farm · Chair key {o.dayRun.key}</strong>
+                            <span>{o.slots.find(s=>keys[s.slot]===o.dayRun.key)?.name || "Check the chair slot"}</span>
+                          </div>
+                          <p>Sit after the HUD loads · {o.dayRun.chairWait} ms chair delay · {o.dayRun.farmWait/1000}s timer · {o.dayRun.menuWait/1000}s between visits</p>
+                          <p>Start on Play facing Xenyari. Choose each creature yourself. Leave the pointer unlocked while ram.cc checks payment and opens inventory with the backtick key.</p>
+                        </div>
                         <div className="row assist-wrap">
-                          <Btn disabled={!pid || locked} onClick={()=>action("inspectNpc")}>
-                            <ScanLine/> Check NPC &amp; shield
-                          </Btn>
-                          <span className="hint">Checks the selected game without clicking.</span>
+                          <Btn disabled={!pid || locked} onClick={()=>action("inspectNpc")}><ScanLine/> Check NPC &amp; shield</Btn>
+                          <Btn disabled={!pid || locked} onClick={()=>action("testBag")}><ScanLine/> Read open inventory</Btn>
+                          <span className="hint">Both checks are read-only.</span>
                         </div>
-                        <div className="assist-status">
-                          <strong>One assisted run</strong>
-                          <p>Start on the Play screen near the NPC. Keep the camera still and the cursor unlocked. Solve the CAPTCHA yourself. Start lets you approve one 250 silver roll or handle payment manually.</p>
-                          <p>ram.cc tries Menu on a scroll match, a missing blue shield or the early cutoff. No payment click if the offer or shield cannot be verified. Protection can expire before Menu opens. Esc or switching away stops all input, including the return to Menu.</p>
-                        </div>
+                        <p className="hint">Keep scrolls visible. A missing shield, unclear result or target match ends the run. Menu can be delayed or blocked. Esc or changing focus stops all input, including Menu.</p>
                       </>
                     )}
                     {mode !== "gacha" && <>

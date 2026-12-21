@@ -336,3 +336,8 @@
 .follow-picker button:hover,.follow-picker button[aria-pressed=true]{background:var(--accent-wash);border-color:var(--accent)}
 .follow-picker button[aria-pressed=true] svg {color:var(--accent)}
 .follow-picker small {display:block;font-size:11px}
+
+.rogue .roll-settings > div,.rogue .roll-review {display:flex;flex-direction:column;gap:9px;min-width:0}
+.rogue .roll-settings .input {width:100%;min-width:0}
+.rogue .roll-settings p,.rogue .roll-review p {font-size:12px;line-height:1.55;color:var(--muted)}
+.rogue .roll-settings strong {color:var(--accent)}
