@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.12
+
+- Select an account and type a username prefix to jump through the filtered list, including folded groups. The shortcut is inactive in text fields and when usernames are hidden.
+- Added a narrow leading 8 to the silver reader while preserving its confidence checks.
+- Gacha verifies the single-button scroll delivery receipt before dismissing it. A confirmed delivery and exact debit at the roll cap can use the remaining seated time even if the scroll name is unclear. Another payment still requires a verified new scroll and fresh offer.
+
 ## 0.5.11
 
 - Stay seated for days keeps the unused time after a verified Gacha roll, with the same early return deadline. Turn it off per account.

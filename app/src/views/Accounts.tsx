@@ -1,6 +1,6 @@
 // The main screen: toolbar, account list, details pane, launch bar.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { Counters, lifeColor } from "./Rogue";
 import { UsernameInput } from "./UsernameInput";
@@ -110,6 +110,9 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
   const filterGroup = groupCounts.has(group) ? group : "";
   const [foldedMatches, setFoldedMatches] = useState<string[]>([]);
   useEffect(() => setFoldedMatches([]), [q]);
+  // A keyboard jump may reveal a folded group without saving a layout change.
+  const [revealed, setRevealed] = useState<string | null>(null);
+  useEffect(() => setRevealed(null), [q, filterGroup]);
   const grouped = useMemo(() => {
     const byName = new Map<string, Account[]>();
     const search = q.trim().toLowerCase();
@@ -122,15 +125,16 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
       const rows = byName.get(item.name);
       if (!rows) return [];
       const collapsed = search ? foldedMatches.includes(item.name) : item.collapsed;
-      return [{ item: {...item,collapsed}, list:sortRows(rows,item) }];
+      return [{ item: {...item,collapsed: collapsed && item.name !== revealed}, list:sortRows(rows,item) }];
     });
-  }, [accounts, layout, q, filterGroup, foldedMatches]);
+  }, [accounts, layout, q, filterGroup, foldedMatches, revealed]);
   const visible = useMemo(() => grouped.flatMap(({item,list}) => item.collapsed ? [] : list), [grouped]);
   const saveLayout = (next: GroupLayout[]) => {
     void saveSettings({group_layout:next}).catch(e => toast(String(e),"bad"));
   };
   const { grip, drop } = useGroupDrag(layout, saveLayout);
   const changeGroup = (name:string, patch: Partial<GroupLayout>) => {
+    if (patch.collapsed != null && revealed === name) setRevealed(null);
     if (patch.collapsed) {
       const members = new Set(accounts.filter(a=>a.group===name).map(a=>a.id));
       setSelected(selected.filter(id=>!members.has(id)));
@@ -173,8 +177,54 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectable, selected, placeId, jobId, mode, snap]);
 
+  const listRef = useRef<HTMLDivElement>(null);
+  const typed = useRef({ prefix: "", time: 0 });
+  const jumpTo = useRef<number | null>(null);
+  const focusList = () => {
+    typed.current.prefix = "";
+    listRef.current?.focus({ preventScroll: true });
+  };
+  useLayoutEffect(() => {
+    const id = jumpTo.current;
+    if (id == null || selected[0] !== id) return;
+    listRef.current?.querySelector('.acct[data-id="' + id + '"]')?.scrollIntoView({ block: "center", inline: "nearest" });
+    jumpTo.current = null;
+  }, [selected, visible]);
+  const jumpByName = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget || !selected.length || menu || drag || hide ||
+        e.altKey || e.ctrlKey || e.metaKey || e.nativeEvent.isComposing || e.defaultPrevented ||
+        document.querySelector('[role="dialog"]')) return;
+    if (e.key === "Escape") typed.current.prefix = "";
+    if (e.repeat || !/^[a-z0-9_]$/i.test(e.key)) return;
+    e.preventDefault();
+    const now = performance.now();
+    const letter = e.key.toLowerCase();
+    const rows = grouped.flatMap(g => g.list);
+    const current = rows.findIndex(a => a.id === anchor.current);
+    const find = (prefix: string) => {
+      // Start after the selection on a new search. Keep it eligible when refining.
+      const start = current < 0 ? 0 : current + Number(prefix.length === 1);
+      for (let i = 0; i < rows.length; i++) {
+        const a = rows[(start + i) % rows.length];
+        if (a.username.toLowerCase().startsWith(prefix)) return a;
+      }
+    };
+    let prefix = (now - typed.current.time < 1000 ? typed.current.prefix : "") + letter;
+    let match = find(prefix);
+    if (!match && prefix.length > 1) {
+      prefix = letter;
+      match = find(prefix);
+    }
+    typed.current = { prefix: match ? prefix : "", time: now };
+    if (!match) return;
+    if (grouped.some(g => g.item.name === match.group && g.item.collapsed)) setRevealed(match.group);
+    anchor.current = jumpTo.current = match.id;
+    setSelected([match.id]);
+  };
+
   const select = (a: Account, e: React.MouseEvent) => {
     if (suppressClick.current) { suppressClick.current = false; return; }
+    focusList();
     const ids = visible.map((x) => x.id);
     if (e.shiftKey && anchor.current != null) {
       const i = ids.indexOf(anchor.current), j = ids.indexOf(a.id);
@@ -185,6 +235,7 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
     anchor.current = a.id;
   };
   const toggle = (a: Account) => {
+    focusList();
     setSelected(selectedIds.has(a.id) ? selected.filter((x) => x !== a.id) : [...selected, a.id]);
     anchor.current = a.id;
   };
@@ -442,13 +493,14 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
         <Btn data-tour="import" onClick={() => setDialog({ kind: "import" })}><Download />Import</Btn>
       </div>
 
-      <div className="list" data-tour="list">
+      <div className="list" data-tour="list" ref={listRef} tabIndex={-1}
+        onKeyDown={jumpByName} onBlur={() => { typed.current.prefix = ""; }}>
         <div className="account-head">
           <label className="check" title={allOn ? "Clear selection" : "Select all shown accounts"}>
             <input type="checkbox" aria-label="Select all shown accounts" checked={allOn} ref={(el) => { if (el) el.indeterminate = someOn; }} onChange={toggleAll} />
             <span className="box" />
           </label>
-          <span>Username</span><span>Alias</span><span>Description</span><span className="stat-label">Status</span>
+          <span title="Select a row and type the start of a username to jump to it">Username</span><span>Alias</span><span>Description</span><span className="stat-label">Status</span>
         </div>
         {accounts.length === 0 ? (
           <div className="empty"><div><b>Your game is selected.</b><p>Add or import an account to join.</p><Btn kind="primary" onClick={()=>setDialog({kind:"add"})}><Plus/>Add account</Btn></div></div>

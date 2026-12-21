@@ -193,13 +193,34 @@ static class GachaScreen {
         return IsOffer(body,ReadLabel(b,new Rectangle(32,110,166,30)),
             ReadLabel(b,new Rectangle(282,110,166,30)));
     }
+    public static bool IsReceipt(string body,string close){
+        return Normalize(body)=="xenyarithisoneisafinescrollwhydontyoulearnfromit" &&
+            Normalize(close)=="bye";
+    }
+    public static bool Receipt(Bitmap b){
+        if(b.Width!=480||b.Height!=144||!SameReceipt(b,b))return false;
+        return IsReceipt(ReadLabel(b,new Rectangle(7,4,466,96)),
+            ReadLabel(b,new Rectangle(210,110,60,30)));
+    }
+    static readonly Rectangle[] OfferLabels={
+        new Rectangle(12,9,420,46),new Rectangle(83,116,66,22),new Rectangle(345,116,39,22)
+    };
+    static readonly Rectangle[] ReceiptLabels={
+        new Rectangle(12,9,450,80),new Rectangle(220,116,40,22)
+    };
+    public static bool SameReceipt(Bitmap a,Bitmap b){
+        return SameLabels(a,b,ReceiptLabels);
+    }
     // Compare the letters again immediately before clicking. A changed
     // price, vanished prompt or moved window invalidates the OCR result.
     public static bool SameOffer(Bitmap a,Bitmap b){
+        return SameLabels(a,b,OfferLabels);
+    }
+    static bool SameLabels(Bitmap a,Bitmap b,Rectangle[] labels){
         if(a.Size!=b.Size||a.Width!=480||a.Height!=144)return false;
         var p=DayScreen.Pixels(a);
         var q=DayScreen.Pixels(b);
-        foreach(var box in new[]{new Rectangle(12,9,420,46),new Rectangle(83,116,66,22),new Rectangle(345,116,39,22)}){
+        foreach(var box in labels){
             int ink=0,changed=0;
             for(int y=box.Top;y<box.Bottom;y++)for(int x=box.Left;x<box.Right;x++){
                 int i=(y*480+x)*4+1;
@@ -229,6 +250,9 @@ static class GachaScreen {
         if(!IsOffer(text,"I'll pay.","Bye")||IsOffer(text.Replace("250","1250"),"I'll pay.","Bye")||
             IsOffer(text,"Bye","I'll pay.")||IsOffer(text.Replace("Xenyari",""),"I'll pay.","Bye")||
             IsOffer(text,"I'll pay.",""))throw new Exception("Unexpected offer accepted");
+        const string receipt="Xenyari This one is a fine scroll. Why don't you learn from it?";
+        if(!IsReceipt(receipt,"Bye")||IsReceipt(text,"Bye")||IsReceipt(receipt,"I'll pay")||
+           IsReceipt("","Bye")||IsOffer(receipt,"I'll pay","Bye"))throw new Exception("Receipt mismatch");
         foreach(int invalid in new[]{-1,0,4999,100001,110000}){
             bool refused=false;
             try{Cutoff(110000,invalid);}catch(Exception){refused=true;}

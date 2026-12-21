@@ -306,6 +306,38 @@ partial class Automation {
         }
         throw new EndVisit("No verified offer before cutoff",true);
     }
+    // The delivered scroll has a single centered Bye. Never retry Pay, even
+    // if the receipt or balance cannot be read. A missing receipt can mean
+    // the player already closed it, so still verify the debit and inventory.
+    bool CloseReceipt(){
+        if(!plan.Pending)return false;
+        Phase("Checking scroll receipt");
+        var box=GachaScreen.OfferBox(window);
+        var close=new Point(box.Left+285,box.Top+126);
+        long end=spawn.ElapsedMilliseconds+2800;
+        while(spawn.ElapsedMilliseconds<end&&Remaining>4500){
+            Guard(240);
+            if(Worker.GetAsyncKeyState(1)<0||!Worker.Owns(close))continue;
+            using(var expected=Worker.Region(box)){
+                if(!ReadFrame(expected,GachaScreen.Receipt))continue;
+                RequireShield();
+                using(var now=Worker.Region(box))
+                    if(!GachaScreen.SameReceipt(expected,now)||!Worker.Owns(close))continue;
+                Aim(close);Guard(140);
+                using(var now=Worker.Region(box)){
+                    if(!GachaScreen.SameReceipt(expected,now)||Cursor.Position!=close||
+                       !Worker.Owns(close)||Worker.GetAsyncKeyState(1)<0)continue;
+                    RequireShield();
+                    Tap(1,95);
+                }
+            }
+            Guard(500);
+            using(var now=Worker.Region(box))
+                if(ReadFrame(now,GachaScreen.Receipt))throw new EndVisit("Close the scroll receipt manually");
+            return true;
+        }
+        return false;
+    }
     void TestShop(){
         if(m.cmd!="testNpc"||plan.AutoPay)throw new Exception("Use Test NPC click for this check");
         Phase("Test · choose the creature in game · waiting for the offer");
@@ -373,15 +405,25 @@ partial class Automation {
             if(VerifiedOffer())throw new EndVisit("Close existing dialogue before starting");
             Meet();
             Purchase();
+            bool delivered=plan.AutoPay&&CloseReceipt();
             if(plan.AutoPay)Phase("Verifying 250 silver payment");
             int after=Balance(plan.AutoPay?5000:Math.Max(0,Remaining-4500),start);
             if(!plan.Debit(after))throw new EndVisit("Unexpected balance · check your silver");
             choiceStarted=-1;
             done=plan.Paid;
+            if(!plan.AutoPay)delivered=CloseReceipt();
             Guard(650);
             var updated=Inventory();
             var reward=ScrollBag.NewReward(baseline,updated);
-            if(reward==null)throw new EndVisit("New scroll not confirmed · check inventory");
+            if(reward==null){
+                // A verified delivery at the cap is final. Never infer a scroll
+                // name or allow another purchase from the receipt alone.
+                if(delivered&&plan.Paid==plan.Limit){
+                    plan.Result(false);
+                    FinishRoll("Scroll delivered · check name in inventory");
+                }
+                throw new EndVisit("New scroll not confirmed · check inventory");
+            }
             baseline=updated;
             plan.Result(reward==target);
             string result="Received "+reward;

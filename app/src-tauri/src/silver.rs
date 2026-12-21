@@ -101,6 +101,7 @@ impl Crop<'_> {
             (2, [28, 126, 6, 6, 6, 12, 28, 56, 127, 127]),
             (3, [28, 62, 6, 6, 28, 14, 6, 7, 126, 60]),
             (6, [14, 62, 48, 96, 124, 115, 99, 35, 62, 28]),
+            (8, [62, 127, 99, 99, 62, 62, 99, 99, 127, 62]),
             (8, [28, 62, 34, 50, 60, 62, 99, 99, 62, 28]),
             (9, [28, 62, 98, 99, 127, 59, 3, 6, 62, 56]),
         ] {
@@ -209,6 +210,26 @@ pub fn read(w: usize, b: &[u8]) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn six_pixel_leading_eight() {
+        let mut b = vec![0u8; 100 * 24 * 4];
+        for (x, rows) in [
+            (36usize, [30u8, 63, 51, 51, 30, 30, 51, 51, 63, 30]),
+            (44, [12, 60, 12, 12, 12, 12, 12, 12, 63, 63]),
+            (52, [28, 62, 51, 51, 51, 51, 51, 51, 62, 12]),
+        ] {
+            for (j, row) in rows.iter().enumerate() {
+                for i in 0..6 {
+                    if row & (32 >> i) != 0 {
+                        let idx = 4 * ((5 + j) * 100 + x + i);
+                        b[idx..idx + 4].fill(255);
+                    }
+                }
+            }
+        }
+        let crop = Crop { b: &b, w: 100, h: 24 };
+        assert_eq!(crop.amount(10, 0, 20), Some(810));
+    }
     #[test]
     fn silver_fixture() {
         let Ok(path) = std::env::var("GLASS_SILVER_FIXTURE") else {
