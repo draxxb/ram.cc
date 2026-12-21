@@ -22,7 +22,7 @@ import { GlassControl, Scripts, Transfer, Player, Waves } from "./views/Glass";
 type View = "rogue" | "scripts" | "transfer" | "player" | "accounts" | "clients" | "diagnostics" | "settings";
 
 function Shell() {
-  const { snap, accounts, selected, setSelected, toasts, dismissToast, refresh, update, crashCount, saveSettings } = useApp();
+  const { snap, accounts, selected, setSelected, toasts, dismissToast, refresh, update, declineUpdate, crashCount, saveSettings } = useApp();
   const [expanded, expand] = useState(() => localStorage.getItem("ram-expanded") === "1");
   const [view, setView] = useState<View>("accounts");
   const [unlock, setUnlock] = useState(false);
@@ -42,19 +42,7 @@ function Shell() {
     if (snap && !snap.settings.tour_seen) void saveSettings({ tour_seen: true });
   };
   const vault = snap?.vault;
-  // A new version found at launch is announced once: Update now or Later.
-  // One found hours into a session only lights the sidebar pill, so a
-  // dialog never lands on top of whatever the user is doing.
-  const born = useRef(Date.now());
-  const announced = useRef(false);
-  useEffect(() => {
-    if (announced.current || !update || update.state !== "available") return;
-    // The tutorial goes first; the offer follows when it closes.
-    if (tour !== null) return;
-    if (Date.now() - born.current > 300_000) return;
-    announced.current = true;
-    setShowUpdate(true);
-  }, [update, tour]);
+  useEffect(() => { if (!update) setShowUpdate(false); }, [update]);
   // The webview's own right-click menu (Back, Refresh, Print) has no place
   // in an app; text fields keep theirs for copy and paste.
   useEffect(() => {
@@ -110,13 +98,13 @@ function Shell() {
           </button>
         ))}
         <div className="spacer" />
-        {update && update.state !== "dismissed" && (
-          <div className="update-pill" onClick={() => setShowUpdate(true)} title="A new RAM is available">
+        {update && (
+          <div className="update-pill" onClick={() => setShowUpdate(true)} title="View ram.cc update">
             <ArrowDownToLine />
-            <span className="grow ellipsis">{update.state === "installing" ? `Installing ${update.version}…` : update.state === "downloading" ? `Downloading ${update.version}…` : `RAM ${update.version} available`}</span>
+            <span className="grow ellipsis">{update.state === "ready" ? `v${update.version} ready` : update.state === "failed" ? "Update failed" : update.state === "downloading" ? `Downloading ${update.version}…` : `v${update.version} available`}</span>
           </div>
         )}
-        {snap?.settings.theme==="Glass"&&<GlassControl/>}<div className="version">ram.cc &nbsp; {snap?.version || "0.4.2"}</div>{vaultPill}
+        {snap?.settings.theme==="Glass"&&<GlassControl/>}<div className="version">ram.cc &nbsp; {snap?.version || "…"}</div>{vaultPill}
       </aside>
       <main className="content">
         {view === "accounts" && <AccountsView go={setView} onNeedUnlock={() => setUnlock(true)} />}
@@ -149,7 +137,7 @@ function Shell() {
       </footer>
       <Toasts items={toasts} dismiss={dismissToast} />
       {unlock && <VaultUnlockDialog onClose={() => { setUnlock(false); void refresh(); }} />}
-      {showUpdate && update && tour === null && <UpdateDialog onClose={() => setShowUpdate(false)} />}
+      {showUpdate && update && tour === null && <UpdateDialog onClose={() => { setShowUpdate(false); declineUpdate(); }} />}
       {whatsNew && !showUpdate && tour === null && <WhatsNewDialog />}
       {tour !== null && <Tour key={tour} start={tour} setView={setView} onDone={endTour} />}
     </div>

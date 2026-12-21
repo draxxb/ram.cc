@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { GraduationCap } from "lucide-react";
+import { Download, GraduationCap } from "lucide-react";
 import { open as pickDialog } from "@tauri-apps/plugin-dialog";
 import { api, type BrowserChoice, type GraphicsSettings, type Msaa, type RenderMode, type Texture, type ThemeKind } from "../api";
 import { Btn, Field, Toggle } from "../components";
@@ -59,8 +59,8 @@ function presetOf(g: GraphicsSettings): "max" | "balanced" | "defaults" | "custo
   return same(PRESETS.max) ? "max" : same(PRESETS.balanced) ? "balanced" : "custom";
 }
 
-export function SettingsView({ onNeedUnlock, onShowTour }: { onNeedUnlock: () => void; onShowUpdate: () => void; onShowTour: () => void }) {
-  const { snap, settings, saveSettings, saveGraphics, saveLimits, refresh, toast } = useApp();
+export function SettingsView({ onNeedUnlock, onShowTour, onShowUpdate }: { onNeedUnlock: () => void; onShowUpdate: () => void; onShowTour: () => void }) {
+  const { update, checking, updateStatus, checkForUpdate, snap, settings, saveSettings, saveGraphics, saveLimits, refresh, toast } = useApp();
   const [browsers, setBrowsers] = useState<BrowserChoice[]>([]);
   const [bw, setBw] = useState("");
   const [bwBusy, setBwBusy] = useState(false);
@@ -105,6 +105,31 @@ export function SettingsView({ onNeedUnlock, onShowTour }: { onNeedUnlock: () =>
 
   return (
     <div className="settings">
+      <section className="card wide">
+        <div className="card-h">Updates <span className="hint">ram.cc v{snap.version}</span></div>
+        <div className="card-b">
+          <div className="row" style={{flexWrap:"wrap", gap:12}}>
+            <Btn kind="primary" disabled={checking} onClick={async () => {
+              if (update || await checkForUpdate()) onShowUpdate();
+            }}><Download />{checking ? "Checking…" : update?.state === "ready" ? "Update ready" : update ? "View update" : "Check for updates"}</Btn>
+            <span role="status" className="hint">{updateStatus || "Only checks GitHub when you click. You choose whether to install."}</span>
+          </div>
+        </div>
+      </section>
+      <section className="card wide">
+        <div className="card-h">Life colors</div>
+        <div className="card-b">
+          <Toggle label="Tint account rows by lives" checked={settings.life_colors} onChange={life_colors => saveSettings({life_colors})}
+            hint="One life is red and three lives are faint green. Turning this off keeps your counters visible."/>
+          {settings.life_colors && <div className="row life-picker">
+            <label htmlFor="life-opacity">Opacity</label>
+            <input id="life-opacity" type="range" min={0} max={100} value={settings.life_opacity}
+              onChange={e => saveSettings({life_opacity: Number(e.target.value)})} />
+            <output htmlFor="life-opacity">{settings.life_opacity}%</output>
+            <span data-life="1">1 life</span><span data-life="3">3 lives</span>
+          </div>}
+        </div>
+      </section>
       <section className="card">
         <div className="card-h">Appearance</div>
         <div className="card-b">
@@ -300,8 +325,8 @@ export function SettingsView({ onNeedUnlock, onShowTour }: { onNeedUnlock: () =>
       <section className="card">
         <div className="card-h">About ram.cc</div>
           <div className="card-b">
-            <div>ram.cc · Based on percosz/RAM {snap.version}. This custom build has automatic updates turned off.</div>
-          <div className="row"><Btn sm kind="ghost" onClick={() => api.openUrl(`https://github.com/${snap.github_repo}/releases`).catch(() => {})}>Upstream releases on GitHub</Btn></div>
+            <div>ram.cc {snap.version} · Based on percosz/RAM 0.4.2.</div>
+          <div className="row"><Btn sm kind="ghost" onClick={() => api.openUrl(`https://github.com/${snap.github_repo}/releases`).catch(() => {})}>ram.cc releases on GitHub</Btn></div>
           <div className="hint">A rewrite of <b>Roblox Account Manager</b> by ic3w0lf22 (GPL‑3.0). Cookie check and performance model from RoALT (MIT); embedded-browser ideas from alyae (GPL‑3.0); layout cues from niccs' RAM v4 (GPL‑3.0). Not affiliated with Roblox Corporation. See NOTICE.md.</div>
         </div>
       </section>

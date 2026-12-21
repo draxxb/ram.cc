@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- Added manual updates in Settings. Check GitHub, read the release notes and choose whether to install on exit.
+- Added a Life colors switch and opacity slider. One life has a soft red tint, two lives stay neutral and three lives have a faint green tint.
+- Preserved the existing HUD, overlays, accounts and settings when updating the portable launcher.
+
 ## ram.cc · 2026-12-21
 
 - Added a translucent red warning on account rows with one confirmed life. Selecting the row deepens the red and keeps its selection stripe.

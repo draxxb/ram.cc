@@ -4,7 +4,11 @@ Based on [percosz/RAM v0.4.2](https://github.com/percosz/RAM/releases/tag/v0.4.2
 
 ## Getting started
 
-Open ram.cc.exe. Keep WebView2Loader.dll and the PlayerRollback folder beside it. This unsigned portable build has automatic updates disabled. Run one copy at a time. It uses %LOCALAPPDATA%\RAM Glass for local data.
+Open ram.cc.exe. Keep WebView2Loader.dll and the PlayerRollback folder beside it. Use Settings → Check for updates to review signed ram.cc releases. No background checks run. Choose **Not now** to skip the download, or **Yes, update on exit** to download the new executable. Wait for verification, then close and reopen ram.cc. Only the running copy is updated. Keep the folder writable. The previous executable stays beside it with the .ramcc-previous extension. The update manifest is signed separately from Windows Authenticode.
+
+Settings → Life colors controls account row tints. The default opacity is 12% for red at one life and about 5% for green at three lives. Two lives stay neutral. Turning off color leaves the HUD counters enabled.
+
+ Run one copy at a time. It uses %LOCALAPPDATA%\RAM Glass for local data.
 
 * Settings → Transfer previews preferences from RAMSettings.ini. The first run automatically loads the neighboring recent games and list limit. Account import is separate. Set up the vault before importing sign-ins.
 * The Recent games clock beside the place name shows names and Place IDs. Choose a row to fill the launch box and clear the previous Job ID. Name lookups use public Roblox game data.

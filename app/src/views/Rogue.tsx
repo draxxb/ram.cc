@@ -6,8 +6,9 @@ import { Avatar, Btn, Toggle } from "../components";
 import type { Account } from "../api";
 
 const date = (at: number) => new Date(at * 1000).toLocaleString();
-export function hasOneLife(a: Account) {
-  return a.hud_reads.lives && a.rogue?.lives === 1;
+export function lifeColor(a: Account) {
+  const lives = a.hud_reads.lives ? a.rogue?.lives : null;
+  return lives === 1 || lives === 3 ? lives : undefined;
 }
 export function Counters({ a }: { a: Account }) {
   const v = a.rogue;
@@ -19,7 +20,7 @@ export function Counters({ a }: { a: Account }) {
       className="counters"
       title={v ? "Last confirmed " + date(v.at) : "No confirmed reading"}
     >
-      {fields.lives&&<span className={hasOneLife(a) ? "last-life-count" : undefined} title={v?.lives!=null?"Lives · "+date(v.lives_at??v.at):"No lives reading"}>
+      {fields.lives&&<span data-life={lifeColor(a)} title={v?.lives!=null?"Lives · "+date(v.lives_at??v.at):"No lives reading"}>
         <Heart /> {v?.lives ?? "–"} {v?.lives === 1 ? "life" : "lives"}
       </span>}
       {fields.days&&<span title={v?.days!=null?"Days · "+date(v.days_at??v.at):"No day reading"}>
@@ -176,7 +177,7 @@ function CounterPage() {
           />
         </div>
         {filtered.map((a) => (
-          <div key={a.id} className="line" data-last-life={hasOneLife(a) || undefined}>
+          <div key={a.id} className="line" data-life={lifeColor(a)}>
             <Avatar name={nameOf(a.username)} seed={a.id} src={a.avatar_url} />
             <div className="grow">
               <b>{nameOf(a.username)}</b>

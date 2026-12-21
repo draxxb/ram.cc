@@ -44,9 +44,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage::<Shared>(Mutex::new(AppState::init()))
-        .manage(cmd_update::UpdateSlot::default())
         .invoke_handler(tauri::generate_handler![
             skybox::skybox,skybox::skybox_previews,skybox::skybox_panorama,
             cursor::cursor_status, cursor::set_cursor,
@@ -111,7 +109,7 @@ pub fn run() {
             cmd_diag::diagnostics_text,
             cmd_update::update_check,
 
-            cmd_update::install_kind,
+            cmd_update::update_install,
             cmd_update::release_notes,
             cmd_update::mark_seen_version,
             cmd_update::open_url,
@@ -133,6 +131,9 @@ pub fn run() {
                     assist::assist_stop();
                     s.restore_client_settings();
                     s.automation.shutdown();
+                    if let Err(e) = s.updates.finish() {
+                        s.log.error(&format!("Update failed on exit: {e}"));
+                    }
                     s.log.info("RAM exiting");
                     s.save();
                 }

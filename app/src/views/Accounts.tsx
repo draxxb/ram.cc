@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { Counters, hasOneLife } from "./Rogue";
+import { Counters, lifeColor } from "./Rogue";
 import { Recent } from "./Recent";
 import { AccountScripts, Welcome, Review, type Request } from "./Glass";
 import { Pause, Coins, Sun, Power, Palette, SlidersHorizontal, Gamepad2, History, Heart, Keyboard, Bookmark, Plus, Download, RefreshCw, Trash2, Globe, KeyRound, Star, Crown, Play, UserPlus, Search, Gauge, Copy, ClipboardPaste, FolderInput, ArrowDownAZ, CookingPot } from "lucide-react";
@@ -439,7 +439,7 @@ export function AccountsView({ onNeedUnlock,go }: { onNeedUnlock: () => void; go
                 const dropCls = drag?.active && drag.over === a.id && !drag.ids.includes(a.id) ? (drag.after ? "drop-after" : "drop-before") : "";
                 const moving = drag?.active && drag.ids.includes(a.id);
                 return (
-                  <div key={a.id} data-id={a.id} data-last-life={(showHud && hasOneLife(a)) || undefined} className={`acct ${showHud?"has-rogue":""} ${on ? "selected" : ""} ${dropCls} ${moving ? "moving" : ""}`}
+                  <div key={a.id} data-id={a.id} data-life={showHud ? lifeColor(a) : undefined} className={`acct ${showHud?"has-rogue":""} ${on ? "selected" : ""} ${dropCls} ${moving ? "moving" : ""}`}
                     onClick={(e) => select(a, e)} onDoubleClick={() => { setSelected([a.id]); void join([a.id]); }}
                     onContextMenu={(e) => openMenu(a, e)} onPointerDown={(e) => onRowPointerDown(a, e)}>
                     <label className="check" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>

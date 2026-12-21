@@ -10,11 +10,9 @@ export interface UpdateOffer {
   version: string;
   notes: string;
   date: string;
-  state: "available" | "downloading" | "installing" | "dismissed" | "failed";
+  state: "available" | "downloading" | "ready" | "failed";
   progress: number; // 0..1 while downloading
   error: string;
-  /** Portable copies cannot self-install; the dialog links to the release instead. */
-  portable: boolean;
 }
 
 interface Ctx {
@@ -32,9 +30,11 @@ interface Ctx {
   dismissToast: (id: number) => void;
   launchStatus: Record<number, { state: string; message: string }>;
   update: UpdateOffer | null;
-  checkForUpdate: (manual: boolean) => Promise<string>;
+  checkForUpdate: () => Promise<boolean>;
+  declineUpdate: () => void;
   installUpdate: () => Promise<void>;
-  dismissUpdate: () => void;
+  checking: boolean;
+  updateStatus: string;
   crashCount: number;
   clearCrashCount: () => void;
   /** A username as it should be shown: masked when Hide usernames is on. */
@@ -59,6 +59,8 @@ function applyTheme(s: Settings) {
   let name = THEME_ATTR[s.theme] ?? "";
   if (!name) name = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   root.setAttribute("data-theme", name);
+  root.toggleAttribute("data-life-colors", s.life_colors && s.life_opacity > 0);
+  root.style.setProperty("--life-opacity", String(Math.min(100, s.life_opacity) / 100));
   root.setAttribute("data-density", (s.density ?? "Normal").toLowerCase());
   if (s.accent != null) {
     const hex = "#" + (s.accent & 0xffffff).toString(16).padStart(6, "0");
@@ -154,33 +156,48 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setSnap((s) => (s ? { ...s, limits: saved } : s));
   }, [snap]);
 
-  /** Asks GitHub for a newer release. Returns a one-line result for Settings. */
-  const checkForUpdate = useCallback(async (manual: boolean): Promise<string> => {
+  const [updateStatus, setUpdateStatus] = useState("");
+  const [checking, setChecking] = useState(false);
+  const active = useRef(false);
+
+  // Only the user's Check for updates button calls this. Checking never downloads a build.
+  const checkForUpdate = useCallback(async (): Promise<boolean> => {
+    if (active.current) return false;
+    active.current = true;
+    setChecking(true);
+    setUpdateStatus("");
     try {
       const u = await api.updateCheck();
-      if (!u) { if (manual) setUpdate(null); return "RAM is up to date."; }
-      const portable = (await api.installKind().catch(() => "installed")) === "portable";
-      setUpdate((cur) => cur && cur.version === u.version && cur.state === "dismissed" && !manual
-        ? cur
-        : { version: u.version, notes: u.notes, date: u.date, state: "available", progress: 0, error: "", portable });
-      return `RAM ${u.version} is available.`;
+      if (!u) {
+        setUpdate(null);
+        setUpdateStatus("You’re up to date.");
+        return false;
+      }
+      setUpdate({ ...u, state: "available", progress: 0, error: "" });
+      return true;
     } catch (e) {
-      return `Could not check for updates: ${String(e)}`;
+      setUpdateStatus(String(e));
+      return false;
+    } finally {
+      active.current = false;
+      setChecking(false);
     }
   }, []);
 
   const installUpdate = useCallback(async () => {
-    if (!update || update.portable) return;
-    setUpdate((u) => (u ? { ...u, state: "downloading", progress: 0, error: "" } : u));
+    if (!update || active.current || update.state === "ready") return;
+    active.current = true;
+    setUpdate({ ...update, state: "downloading", progress: 0, error: "" });
     try {
-      await api.updateInstall();
-      // On Windows the installer takes over and RAM exits here.
+      await api.updateInstall(update.version);
+      setUpdate({ ...update, state: "ready", progress: 1, error: "" });
     } catch (e) {
-      setUpdate((u) => (u ? { ...u, state: "failed", error: String(e) } : u));
+      setUpdate({ ...update, state: "failed", error: String(e) });
+    } finally {
+      active.current = false;
     }
   }, [update]);
-
-  const dismissUpdate = useCallback(() => setUpdate((u) => (u ? { ...u, state: "dismissed" } : u)), []);
+  const declineUpdate = useCallback(() => setUpdate(u => u?.state === "available" || u?.state === "failed" ? null : u), []);
   const clearCrashCount = useCallback(() => setCrashCount(0), []);
 
   useEffect(() => {
@@ -206,7 +223,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       expiry.set(e.account, window.setTimeout(() => clear(e.account), e.state === "Failed" ? 30_000 : 120_000));
     }).then((u) => unsubs.push(u));
     api.onCrashesChanged((n) => setCrashCount((c) => c + n)).then((u) => unsubs.push(u));
-    api.onUpdateProgress((p) => setUpdate((u) => (u ? { ...u, state: p.done ? "installing" : "downloading", progress: p.done ? 1 : p.total ? Math.min(1, p.got / p.total) : 0 } : u))).then((u) => unsubs.push(u));
+    api.onUpdateProgress((p) => setUpdate((u) => u?.state === "downloading" ? { ...u, progress: Math.min(1, p.got / p.total) } : u)).then((u) => unsubs.push(u));
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const onScheme = () => { void refresh(); };
     mq.addEventListener("change", onScheme);
@@ -217,26 +234,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => { unsubs.forEach((u) => u()); mq.removeEventListener("change", onScheme); window.clearInterval(tick); };
   }, [refresh, toast]);
 
-  // An update check right after start, then every 6 hours, when enabled.
-  // Keyed on the setting alone: keyed on the whole snapshot, the first
-  // refresh after start (the account checks) cancelled the timer and the
-  // check never ran.
-  const autoCheck = false;
-  useEffect(() => {
-    if (!autoCheck) return;
-    const t = window.setTimeout(() => { void checkForUpdate(false); }, 1500);
-    const every = window.setInterval(() => { void checkForUpdate(false); }, 6 * 3600 * 1000);
-    return () => { window.clearTimeout(t); window.clearInterval(every); };
-  }, [autoCheck, checkForUpdate]);
-
   const hideNames = !!snap?.settings.hide_usernames;
   const nameOf = useCallback((username: string) => maskName(username, hideNames), [hideNames]);
 
   const value = useMemo<Ctx>(() => ({
     snap, accounts: snap?.accounts ?? [], settings: snap?.settings ?? null, refresh, saveSettings, saveGraphics, saveLimits,
     selected, setSelected, toast, toasts, dismissToast, launchStatus,
-    update, checkForUpdate, installUpdate, dismissUpdate, crashCount, clearCrashCount, nameOf,
-  }), [nameOf, saveLimits, snap, refresh, saveSettings, saveGraphics, selected, toast, toasts, dismissToast, launchStatus, update, checkForUpdate, installUpdate, dismissUpdate, crashCount, clearCrashCount]);
+    update, checkForUpdate, installUpdate, checking, updateStatus, declineUpdate, crashCount, clearCrashCount, nameOf,
+  }), [nameOf, saveLimits, snap, refresh, saveSettings, saveGraphics, selected, toast, toasts, dismissToast, launchStatus, update, checkForUpdate, installUpdate, checking, updateStatus, declineUpdate, crashCount, clearCrashCount]);
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

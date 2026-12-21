@@ -74,7 +74,8 @@ export interface Settings {
   launch_spacing_secs: number;
   launch_timeout_secs: number;
   include_main_in_batch: boolean;
-  check_updates: boolean;
+  life_colors: boolean;
+  life_opacity: number;
   seen_version: string;
   hide_usernames: boolean;
   /** The first-launch tutorial has been shown (finished or skipped). */
@@ -154,7 +155,7 @@ export interface ManyResult { added: number; refreshed: number; repeated: number
 export type SignInPoll = { state: "waiting" } | { state: "closed" } | ({ state: "done" } & Adopted);
 
 export interface UpdateInfo { version: string; notes: string; date: string; }
-export interface UpdateProgress { got: number; total: number; done: boolean; }
+export interface UpdateProgress { got: number; total: number; }
 
 export interface AccountPatch {
   stop_macros_on_exit?:boolean;
@@ -261,8 +262,7 @@ export const api = {
   diagnosticsText: () => invoke<string>("diagnostics_text"),
 
   updateCheck: () => invoke<UpdateInfo | null>("update_check"),
-  updateInstall: () => invoke<void>("update_install"),
-  installKind: () => invoke<"installed" | "portable">("install_kind"),
+  updateInstall: (version: string) => invoke<void>("update_install", { version }),
   markSeenVersion: () => invoke<void>("mark_seen_version"),
   releaseNotes: () => invoke<string>("release_notes"),
   openUrl: (url: string) => invoke<void>("open_url", { url }),

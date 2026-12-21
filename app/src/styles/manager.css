@@ -222,29 +222,25 @@
 @media(max-width:1020px){.assist-cards{grid-template-columns:repeat(4,minmax(0,1fr))}.rogue .assist-nav button {font-size:12px}}
 @media(max-width:790px){.assist-cards{grid-template-columns:repeat(3,minmax(0,1fr))}.rogue .assist-nav svg{display:none}.rogue .assist-pane .apart{flex-wrap:wrap}}
 
-/* Last confirmed life. Keep selection and drag indicators independent. */
-.manager .list .acct[data-last-life],
-.rogue .pane .line[data-last-life] {
-  --life-edge: #ff6874;
-  background: linear-gradient(105deg, #ef233c59, #dd183534 55%, #f33f503d);
-  box-shadow: inset 3px 0 var(--life-edge);
+/* Only tint the background. Text, focus, and drag feedback stay fully visible. */
+[data-life="1"] { --life-rgb: 255 63 82; --tint: var(--life-opacity) }
+[data-life="3"] { --life-rgb: 40 226 142; --tint: calc(var(--life-opacity) * .4) }
+:root[data-life-colors] :is(.manager .list .acct, .rogue .pane .line, .life-picker span)[data-life] {
+  --strength: var(--tint);
+  background: linear-gradient(105deg,rgb(var(--life-rgb) / var(--strength)),rgb(var(--life-rgb) / calc(var(--strength) * .6)));
+  box-shadow: inset 2px 0 rgb(var(--life-rgb) / calc(var(--tint) * 2.5));
 }
-.rogue .pane .line[data-last-life] { padding-inline: 12px; border-radius: 10px }
-.manager .list .acct[data-last-life]:hover {
-  background: linear-gradient(105deg, #f030466e, #df213f42 55%, #ff52624d);
+:root[data-life-colors] .rogue .pane .line[data-life] {padding-inline:12px;border-radius:10px}
+:root[data-life-colors] .manager .list .acct[data-life]:hover {--strength:calc(var(--tint) * 1.15)}
+:root[data-life-colors] .manager .list .acct[data-life].selected {
+  --strength:calc(var(--tint) * 1.55);
+  box-shadow:inset 3px 0 var(--accent), inset 0 1px #b0eaff29, inset 0 -1px #b0eaff24;
 }
-.manager .list .acct[data-last-life].selected {
-  background: linear-gradient(105deg, #e91b34a1, #d30c2b70 55%, #fa364b7a);
-  box-shadow: inset 4px 0 var(--life-edge), inset 0 1px #ffbac359, inset 0 -1px #ff84934d;
-}
-.manager .list .acct[data-last-life].drop-before { box-shadow: inset 0 2px var(--accent) }
-.manager .list .acct[data-last-life].drop-after { box-shadow: inset 0 -2px var(--accent) }
-.counters > span.last-life-count {
-  color: white;
-  background: #aa122cdd;
-  box-shadow: inset 0 0 0 1px #ffadb752;
-}
-.counters > span.last-life-count:first-child svg { color: #ffb6bf; fill: currentColor }
-:root:is([data-theme="light"],[data-theme="latte"]) .manager .list .acct[data-last-life].selected {
-  background: linear-gradient(105deg,#ff354d5c,#ef183430);
-}
+:root[data-life-colors] .manager .list .acct[data-life].drop-before {box-shadow:inset 0 2px var(--accent)}
+:root[data-life-colors] .manager .list .acct[data-life].drop-after {box-shadow:inset 0 -2px var(--accent)}
+:root[data-life-colors] .counters > span[data-life] {background:rgb(var(--life-rgb) / calc(var(--tint) * .85))}
+:root[data-life-colors] .counters > span[data-life] svg {color:color-mix(in srgb,currentColor,rgb(var(--life-rgb)) calc(var(--tint) * 330%))}
+.life-picker {flex-wrap:wrap;gap:12px;padding-inline-start:46px}
+.life-picker input {width:clamp(130px,22vw,320px);accent-color:var(--accent)}
+.life-picker output {min-width:4ch;font-variant-numeric:tabular-nums}
+.life-picker span {padding:5px 12px;border-radius:8px;font-size:12px}

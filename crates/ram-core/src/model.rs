@@ -608,9 +608,8 @@ pub struct Settings {
     pub launch_timeout_secs: u32,
     /// Whether batch actions and Select All include the Main account.
     pub include_main_in_batch: bool,
-    /// Look for a new RAM release on GitHub at start-up.
-    #[serde(default = "yes")]
-    pub check_updates: bool,
+    pub life_colors: bool,
+    pub life_opacity: u8,
     /// Version whose release notes the user has already seen, so "What's
     /// new" shows once per update.
     pub seen_version: String,
@@ -645,7 +644,8 @@ impl Default for Settings {
             launch_spacing_secs: 8,
             launch_timeout_secs: 90,
             include_main_in_batch: false,
-            check_updates: false,
+            life_colors: true,
+            life_opacity: 12,
             seen_version: String::new(),
             hide_usernames: false,
             tour_seen: true,

@@ -1,8 +1,3 @@
-// The update offer and the one-time "What's new" after an update. The offer
-// opens by itself when a new version is found at launch (Update now or
-// Later) and from the sidebar pill, which stays after "Later" so the update
-// is one click away for the rest of the session.
-
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { Btn, Modal } from "../components";
@@ -32,32 +27,26 @@ export function Notes({ text }: { text: string }) {
 export function UpdateDialog({ onClose }: { onClose: () => void }) {
   const { update, installUpdate, snap } = useApp();
   if (!update) return null;
-  const busy = update.state === "downloading" || update.state === "installing";
-  const running = snap?.accounts.filter((a) => a.client === "Running").length ?? 0;
-  const RELEASES = `https://github.com/${snap?.github_repo ?? ""}/releases`;
+  const busy = update.state === "downloading";
+  const ready = update.state === "ready";
   return (
-    <Modal title={`Update available: RAM ${update.version}`} onClose={busy ? () => {} : onClose} wide
+    <Modal title={ready ? "Update ready" : busy ? "Downloading update" : `Update to ram.cc ${update.version}?`} onClose={onClose}
       footer={<>
-        {!busy && <Btn onClick={onClose}>Later</Btn>}
-        {update.portable
-          ? <Btn kind="primary" onClick={() => api.openUrl(RELEASES).catch(() => {})}>Open the release page</Btn>
-          : <Btn kind="primary" onClick={installUpdate} disabled={busy}>{update.state === "downloading" ? `Downloading… ${Math.round(update.progress * 100)}%` : update.state === "installing" ? "Installing…" : "Update now"}</Btn>}
+        <Btn onClick={onClose}>{ready ? "Done" : busy ? "Hide" : "Not now"}</Btn>
+        {!ready && !busy && <Btn kind="primary" onClick={installUpdate}>{update.state === "failed" ? "Try again" : "Yes, update on exit"}</Btn>}
       </>}>
-      <p className="muted" style={{ margin: 0 }}>
-        You have RAM {snap?.version}.{" "}
-        {update.portable
-          ? "This copy of RAM runs from a folder (no installer), so it cannot update itself. Download the new version from the release page and replace RAM.exe."
-          : `RAM downloads the signed installer from GitHub, closes, installs, and starts again by itself.${running ? ` ${running} Roblox client${running === 1 ? "" : "s"} keep running.` : ""}`}
-      </p>
-      {update.state === "failed" && <div className="bad">Update failed: {update.error}</div>}
-      <div style={{ maxHeight: 320, overflow: "auto", padding: "8px 12px", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", background: "var(--surface-2)" }}>
+      <div className="row"><b>v{snap?.version}</b><span className="muted">→</span><b className="accent">v{update.version}</b><span className="grow" /><span className="hint">{update.date}</span></div>
+      <p style={{margin:0}}>{ready
+        ? "Download verified. Close ram.cc when you’re ready. The next time you open it, you’ll have the new version."
+        : "Download this release and install it when you close ram.cc? Your accounts, settings and running Roblox sessions stay in place."}</p>
+      {busy && <div className="row"><progress className="grow" value={update.progress} max={1}/>{Math.round(update.progress * 100)}%</div>}
+      {update.state === "failed" && <div className="bad" role="alert">{update.error}</div>}
+      <div style={{maxHeight:260,overflow:"auto",padding:"12px",borderRadius:"var(--radius-sm)",background:"var(--surface-2)"}}>
         <Notes text={update.notes} />
       </div>
-      {update.date && <div className="hint">Published {update.date.slice(0, 10)}</div>}
     </Modal>
   );
 }
-
 /** Shown once after RAM has been updated: the notes of the version now running. */
 export function WhatsNewDialog() {
   const { snap, refresh } = useApp();
@@ -67,7 +56,7 @@ export function WhatsNewDialog() {
   if (!open || !snap || notes === null) return null;
   const close = async () => { setOpen(false); await api.markSeenVersion().catch(() => {}); void refresh(); };
   return (
-    <Modal title={`What's new in RAM ${snap.version}`} onClose={close} footer={<Btn kind="primary" onClick={close}>Got it</Btn>}>
+    <Modal title={`What's new in ram.cc ${snap.version}`} onClose={close} footer={<Btn kind="primary" onClick={close}>Got it</Btn>}>
       <Notes text={notes} />
     </Modal>
   );

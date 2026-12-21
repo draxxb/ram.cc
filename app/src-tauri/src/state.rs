@@ -27,6 +27,7 @@ pub struct AppState {
     /// Client watcher state (Diagnostics).
     pub diag: crate::cmd_diag::DiagState,
     pub automation: crate::studio::Automation,
+    pub updates: crate::cmd_update::UpdateSlot,
     pub hud:crate::rogue::Tracker,
     pub close_monitor:Option<ram_win::close_events::Monitor>,
     /// The username:password sign-in queue.
@@ -103,6 +104,7 @@ impl AppState {
             checking: HashSet::new(),
             diag: Default::default(),
             automation: Default::default(),
+            updates: Default::default(),
             hud:Default::default(),
             close_monitor:None,
             signin_queue: Default::default(),
