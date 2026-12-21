@@ -231,6 +231,8 @@ pub struct Budget {
     phase: PlayPhase,
     probe_until: i64,
     collected: Sample,
+    preview: Option<(i64, Sample)>,
+    zero_since: Option<i64>,
     attempts: u8,
     next: i64,
     stopped: bool,
@@ -255,6 +257,41 @@ impl Budget {
             ..Self::default()
         };
         true
+    }
+    fn menu_pair(&mut self, t: i64, fresh: Option<Sample>) -> Option<Sample> {
+        let old = self
+            .preview
+            .take()
+            .filter(|(at, _)| (0..=3).contains(&(t - *at)))
+            .map(|(_, v)| v)
+            .unwrap_or_default();
+        let v = fresh.unwrap_or_default();
+        Sample {
+            lives: v.lives.or(old.lives),
+            days: v.days.or(old.days),
+            silver: v.silver.or(old.silver),
+        }
+        .any()
+    }
+    // A zero can be the initial loading balance. Only commit it if it
+    // survives a second check after the other HUD fields have appeared.
+    fn settle(
+        &mut self,
+        t: i64,
+        value: Option<Sample>,
+        mut confirmed: Option<Sample>,
+    ) -> Option<Sample> {
+        if value.and_then(|v| v.silver) == Some(0) {
+            let start = *self.zero_since.get_or_insert(t);
+            if t - start < 6 {
+                if let Some(v) = &mut confirmed {
+                    v.silver = None
+                }
+            }
+        } else {
+            self.zero_since = None
+        }
+        confirmed.and_then(Sample::any)
     }
     fn add_pair(&mut self, pair: Option<Sample>, flags: HudReads) -> bool {
         if let Some(p) = pair {
@@ -661,6 +698,11 @@ pub fn tick(app: &AppHandle) {
     };
     // A confirmed life/day pair must never cancel retries for missing silver.
     let play = phase == PlayPhase::Loading;
+    let confirmed = if once || play {
+        w.hud.settle(t, value, confirmed)
+    } else {
+        confirmed
+    };
     let ok = if once || play {
         w.hud.add_pair(confirmed, flags)
     } else {
@@ -878,11 +920,47 @@ mod tests {
         assert_eq!(b.phase, PlayPhase::Loading);
     }
     #[test]
+    fn menu_to_play_ignores_temporary_zero() {
+        let v = Sample {
+            lives: Some(2),
+            days: Some(11),
+            silver: Some(110),
+        };
+        let zero = Sample {
+            silver: Some(0),
+            ..v
+        };
+        let mut b = Budget::default();
+        b.preview = Some((5, v));
+        assert_eq!(b.menu_pair(6, None), Some(v));
+        assert_eq!(b.menu_pair(6, None), None);
+        b.preview = Some((6, v));
+        assert_eq!(b.menu_pair(10, None), None);
+        b.enter_start(10);
+        b.leave_start(12);
+        assert_eq!(b.settle(15, Some(zero), None), None);
+        let p = b.settle(17, Some(zero), Some(zero));
+        assert!(!b.add_pair(p, HudReads::default()));
+        let p = b.settle(19, Some(v), Some(v));
+        assert!(b.add_pair(p, HudReads::default()));
+        assert_eq!(b.collected, v);
+        b.enter_start(21);
+        b.leave_start(22);
+        b.settle(25, Some(zero), None);
+        assert_eq!(b.settle(31, Some(zero), Some(zero)), Some(zero));
+    }
+    #[test]
     fn play_reference_hud() {
         let Ok(dir) = std::env::var("GLASS_TEST_DIR") else {
             return;
         };
         let get = |n: &str| std::fs::read(std::path::Path::new(&dir).join(n)).unwrap();
+        let mut frame = vec![0; 224 * 72 * 4];
+        for (y, row) in get("current-coin.bgra").chunks_exact(59 * 4).enumerate() {
+            let i = ((y + 30) * 224 + 8) * 4;
+            frame[i..i + row.len()].copy_from_slice(row);
+        }
+        assert_eq!(crate::silver::read(224, &frame), Some(110));
         assert_eq!(read(636, &get("start-hud.bgra")), None);
         assert_eq!(crate::silver::read(224, &get("start-coin.bgra")), None);
         assert_eq!(read(636, &get("world-hud.bgra")), Some((2, 11)));
@@ -1025,7 +1103,13 @@ fn quick_pair(key: ProcKey, flags: HudReads) -> Option<Sample> {
 fn on_close_signal(app: &AppHandle, key: ProcKey, signal: Signal) {
     let shared = app.state::<Shared>();
     let (expected, flags, joins) = {
-        let Ok(mut s) = shared.try_lock() else { return };
+        let lock = match signal {
+            Signal::MenuArea | Signal::MenuClick | Signal::PlayClick | Signal::PlayArea => {
+                shared.lock().ok()
+            }
+            _ => shared.try_lock().ok(),
+        };
+        let Some(mut s) = lock else { return };
         let Some(expected) = target(&s, key) else {
             return;
         };
@@ -1041,18 +1125,68 @@ fn on_close_signal(app: &AppHandle, key: ProcKey, signal: Signal) {
             s.diag.watched[&key].facts.joins,
         )
     };
-    if signal == Signal::MenuArea || signal == Signal::PlayArea {
-        let start = signal == Signal::PlayArea && ram_win::hud::play_screen(key) == Some(true);
+    if matches!(
+        signal,
+        Signal::MenuArea | Signal::MenuClick | Signal::PlayArea | Signal::PlayClick
+    ) {
+        let hover = signal == Signal::MenuArea;
+        let menu = signal == Signal::MenuClick;
+        let visible = (hover || menu) && ram_win::hud::menu_button(key);
+        let fresh = if visible || menu {
+            quick_pair(key, flags)
+        } else {
+            None
+        };
+        let start = !hover && !menu && ram_win::hud::play_screen(key) == Some(true);
+        let t = now();
         let Ok(mut s) = shared.lock() else { return };
-        if target(&s, key) != Some(expected) || s.diag.watched[&key].facts.joins != joins {
+        if s.read_only
+            || target(&s, key) != Some(expected)
+            || flags_for(&s, expected.0) != flags
+            || s.diag.watched[&key].facts.joins != joins
+        {
             return;
         }
         if start {
-            set_start_screen(&mut s, key, expected.0, now());
-        } else if signal == Signal::MenuArea {
-            // The in-game Menu button may take time to return to the start screen.
-            if let Some(w) = s.diag.watched.get_mut(&key) {
-                w.hud.probe_until = now() + 20;
+            set_start_screen(&mut s, key, expected.0, t);
+            return;
+        }
+        let w = s.diag.watched.get_mut(&key).unwrap();
+        if hover {
+            w.hud.probe_until = t + 20;
+            w.hud.preview = fresh.map(|v| (t, v));
+            return;
+        }
+        if signal == Signal::PlayArea {
+            return;
+        }
+        if signal == Signal::PlayClick && w.hud.phase == PlayPhase::Normal && w.hud.probe_until < t
+        {
+            return;
+        }
+        let pair = if menu {
+            w.hud.menu_pair(t, fresh)
+        } else {
+            None
+        };
+        // Even a very short trip to the title screen invalidates the old
+        // launch budget. Keep checking for Play if the transition is slow.
+        w.hud.enter_start(t);
+        w.hud.leave_start(t);
+        s.hud.reset(if menu {
+            "Menu · waiting for Play"
+        } else {
+            "Play · waiting for the HUD to load"
+        });
+        s.hud.active = Some(expected.0);
+        if let Some(pair) = pair {
+            if let Some(a) = s.store.account_mut(expected.0) {
+                let mut r = pair.reading(t, "Menu");
+                retain_previous(&mut r, a.rogue.as_ref());
+                a.rogue = Some(r);
+                s.save();
+                drop(s);
+                let _ = app.emit("account-updated", expected.0);
             }
         }
         return;

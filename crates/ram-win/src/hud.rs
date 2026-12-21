@@ -24,7 +24,40 @@ pub fn play_screen(key: ProcKey) -> Option<bool> {
     region(key, Area::Play, |w, b| Some(has_play_menu(w, b)))
 }
 
+// Look for the parchment button with lettering at the top-right inset.
+// The crop matches the same client coordinates used by click_zone.
+pub fn menu_button(key: ProcKey) -> bool {
+    region(key, Area::Menu, |w, b| Some(has_menu(w, b))) == Some(true)
+}
+fn has_menu(w: usize, b: &[u8]) -> bool {
+    if w < 52 || b.len() < 4 * w * 22 {
+        return false;
+    }
+    let pixel = |x: usize, y: usize| &b[(y * w + x) * 4..][..3];
+    let paper = |x, y| {
+        let p = pixel(x, y);
+        p[2] >= 204 && p[1] >= 175 && p[2].saturating_sub(p[0]) >= 38 && p[1] > p[0]
+    };
+    for y in 11..=b.len() / (4 * w) - 11 {
+        for x in 26..=w - 26 {
+            if !paper(x - 20, y) || !paper(x + 20, y) || !paper(x, y - 7) || !paper(x, y + 7) {
+                continue;
+            }
+            if paper(x - 25, y) || paper(x + 25, y) {
+                continue;
+            }
+            let dark = (y - 4..y + 6)
+                .map(|j| (x - 14..x + 14).filter(|&i| pixel(i, j)[2] < 110).count())
+                .sum::<usize>();
+            if (20..=125).contains(&dark) {
+                return true;
+            }
+        }
+    }
+    false
+}
 enum Area {
+    Menu,
     Counters,
     Coin,
     Play,
@@ -55,6 +88,12 @@ fn region<T>(
                     width,
                     height,
                 )
+            }
+            Area::Menu => {
+                if client.right < 366 {
+                    return None;
+                }
+                (client.right - 366, 53, 110, 50)
             }
             Area::Coin => (0, client.bottom - 72, client.right.min(224), 72),
             Area::Play => {
@@ -211,6 +250,9 @@ mod play_tests {
         let Ok(dir) = std::env::var("GLASS_TEST_DIR") else {
             return;
         };
+        let button = std::fs::read(std::path::Path::new(&dir).join("menu-button.bgra")).unwrap();
+        assert!(has_menu(110, &button));
+        assert!(!has_menu(110, &vec![0; button.len()]));
         for (name, expected) in [("start-play.bgra", true), ("world-play.bgra", false)] {
             let bytes = std::fs::read(std::path::Path::new(&dir).join(name)).unwrap();
             assert_eq!(has_play_menu(200, &bytes), expected)
